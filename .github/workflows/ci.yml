@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 # Os testes usam um Discord falso e um banco temporário: nenhum segredo é necessário.
 permissions:
