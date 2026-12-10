@@ -48,6 +48,14 @@ cargo test
 - **Todo problema achado vira uma barreira.** Bug, achado de review ou teste instável: deixe um teste ou checagem que o pegaria de novo, ou diga por que não dá. Teste que falha e passa sozinho não se resolve rodando de novo: ache a causa.
 - Todo arquivo de texto é UTF-8 sem BOM.
 
+## Versão (SemVer)
+
+A versão `MAJOR.MINOR.PATCH` fica no `Cargo.toml` (e no `Cargo.lock`). O PR que muda o que chega a quem usa o bot sobe a versão; documentação, CI e testes não sobem nada.
+
+- **PATCH** para correção; **MINOR** para feature ou mudança visível compatível; **MAJOR** para quebra (dados sem migração).
+- Antes da 1.0.0, quebra também sobe só o MINOR. Se a atualização exigir ação de quem roda o bot (configuração ou intent novos), o PR diz qual.
+- O PR diz de qual versão para qual subiu e por quê. A tag `vX.Y.Z` é criada por um humano, depois do merge.
+
 ## Git
 
 - Base: `main`. Branches `feature/<slug>`, `fix/<slug>` ou `chore/<slug>`.
