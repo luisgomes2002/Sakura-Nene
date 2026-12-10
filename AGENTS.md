@@ -43,6 +43,7 @@ cargo test
 - Testes de qualquer tipo rodam localmente. Se precisarem de um serviço, use um container descartável, nunca um banco real.
 - O que só dá para verificar num servidor Discord de verdade vira **teste manual pendente**, listado no PR para um humano rodar antes do merge.
 
+- Mudou o `Dockerfile` ou apareceu alerta de vulnerabilidade: `docker scout quickview` na imagem. A imagem final não deve ter nenhuma crítica nem alta.
 - **Todo problema achado vira uma barreira.** Bug, achado de review ou teste instável: deixe um teste ou checagem que o pegaria de novo, ou diga por que não dá. Teste que falha e passa sozinho não se resolve rodando de novo: ache a causa.
 - Todo arquivo de texto é UTF-8 sem BOM.
 
