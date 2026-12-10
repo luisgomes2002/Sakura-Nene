@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::path::Path;
 
 use serde::Deserialize;
 
@@ -44,8 +45,13 @@ pub struct Config {
     pub areas: Vec<Area>,
 }
 
-#[derive(Debug)]
 pub struct ErroConfig(pub String);
+
+impl fmt::Debug for ErroConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
+    }
+}
 
 impl fmt::Display for ErroConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -56,6 +62,17 @@ impl fmt::Display for ErroConfig {
 impl std::error::Error for ErroConfig {}
 
 impl Config {
+    pub fn do_arquivo(caminho: &Path) -> Result<Config, ErroConfig> {
+        let texto = std::fs::read_to_string(caminho).map_err(|erro| {
+            ErroConfig(format!(
+                "não consegui ler {} ({erro}). Copie config.example.toml para config/config.toml \
+                 e preencha.",
+                caminho.display()
+            ))
+        })?;
+        Config::ler(&texto)
+    }
+
     pub fn ler(texto: &str) -> Result<Config, ErroConfig> {
         let config: Config = toml::from_str(texto).map_err(|e| ErroConfig(e.to_string()))?;
         config.validar()?;
@@ -96,6 +113,16 @@ mod tests {
 
     fn texto(areas: &[String]) -> String {
         format!("servidor_id = 1\nbanco = \"x.db\"\n{}", areas.concat())
+    }
+
+    #[test]
+    fn arquivo_ausente_diz_o_que_fazer() {
+        let pasta = tempfile::tempdir().unwrap();
+        let erro = Config::do_arquivo(&pasta.path().join("config.toml"))
+            .unwrap_err()
+            .to_string();
+        assert!(erro.contains("config.example.toml"), "{erro}");
+        assert!(erro.contains("config/config.toml"), "{erro}");
     }
 
     #[test]

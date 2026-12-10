@@ -1,0 +1,19 @@
+name: sakura-nene
+
+services:
+  bot:
+    build: .
+    image: sakura-nene
+    # Repassa o sinal de parada ao bot, para o `docker compose stop` ser imediato.
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      # Volume do Docker, não uma pasta do Windows: o SQLite não funciona bem nela.
+      - dados:/dados
+      # A pasta, e não o arquivo: montar um arquivo que falta deixa uma pasta no lugar dele
+      # dentro do volume, e o bot passa a falhar mesmo depois de o arquivo ser criado.
+      - ./config:/dados/config:ro
+
+volumes:
+  dados:

@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -12,7 +13,7 @@ use sakura_nene::pedido::servico::{enviar_lembretes, republicar_pendentes, Memor
 async fn main() -> Result<(), Erro> {
     tracing_subscriber::fmt::init();
     dotenvy::dotenv().ok();
-    let config = Config::ler(&std::fs::read_to_string("config.toml")?)?;
+    let config = Config::do_arquivo(Path::new("config/config.toml"))?;
     let token = std::env::var("BOT_TOKEN").map_err(|_| "defina BOT_TOKEN no .env")?;
     let repo = Repo::abrir(&config.banco).await?;
     let dados = Dados { config, repo };

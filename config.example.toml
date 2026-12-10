@@ -1,4 +1,4 @@
-# Copie para config.toml (que fica fora do Git) e troque os números pelos ids do seu servidor.
+# Copie para config/config.toml (que fica fora do Git) e troque os números pelos ids do seu servidor.
 # Para ver os ids no Discord: Configurações > Avançado > Modo de desenvolvedor, depois "Copiar ID".
 
 servidor_id = 100000000000000000

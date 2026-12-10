@@ -22,6 +22,7 @@ Dados pessoais, senhas e acessos são passados por outros meios. O bot serve par
 
 - Rust, `poise` (sobre `serenity`) e `tokio`.
 - SQLite para os dados, com `sqlx`. Migrações em `migrations/`, nunca editadas depois de mescladas e sempre com quebra de linha LF (`.gitattributes`).
+- O bot roda em Docker (`compose.yaml`). O banco fica num volume nomeado; segredos nunca entram na imagem (`.dockerignore` libera só o necessário).
 - Segredos em `.env` (`BOT_TOKEN`), nunca no Git, em logs ou em respostas.
 
 ## Arquitetura
@@ -52,6 +53,16 @@ cargo test
 - Agentes commitam e fazem push só na própria branch e só quando pedido. **Quem faz o merge é um humano.**
 - Commits curtos no imperativo, com escopo quando ajudar (`pedido: add claim button`).
 - O progresso de um build fica em `.sakura/work/<slug>/` (fora do Git).
+
+## Tarefas e tempo (Sagyou)
+
+Projeto **Sakura NE NE** no Sagyou. Antes de começar qualquer trabalho (spec, plano, build, fix, chore):
+
+1. Ache a task ou crie uma.
+2. Ligue o cronômetro dela.
+3. Ao terminar, pare o cronômetro. A task é concluída quando o trabalho está entregue; o que depende de um humano vira outra task.
+
+Tempo que passou sem cronômetro é somado por estimativa, dizendo que é estimativa. O PR cita a task.
 
 ## Fluxo de trabalho
 
