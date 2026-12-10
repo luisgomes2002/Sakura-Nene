@@ -227,3 +227,18 @@ async fn migration_creates_announcement_tables() {
         ]
     );
 }
+
+#[tokio::test]
+async fn migration_creates_meeting_tables() {
+    let (folder, _repo) = database().await;
+    let url = format!("sqlite://{}", folder.path().join("teste.db").display());
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'reuni%'
+         ORDER BY name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(tables, ["reuniao_cartoes", "reuniao_convidados", "reunioes"]);
+}
