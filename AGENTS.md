@@ -41,6 +41,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+- Os mesmos três rodam no GitHub Actions (`.github/workflows/ci.yml`) em cada PR e em cada push na `develop` e na `main`, com a versão do Rust lida do `Dockerfile`. PR com CI vermelho não é mesclado.
 - Testes de qualquer tipo rodam localmente. Se precisarem de um serviço, use um container descartável, nunca um banco real.
 - O que só dá para verificar num servidor Discord de verdade vira **teste manual pendente**, listado no PR para um humano rodar antes do merge.
 
@@ -50,16 +51,18 @@ cargo test
 
 ## Versão (SemVer)
 
-A versão `MAJOR.MINOR.PATCH` fica no `Cargo.toml` (e no `Cargo.lock`). O PR que muda o que chega a quem usa o bot sobe a versão; documentação, CI e testes não sobem nada.
+A versão `MAJOR.MINOR.PATCH` fica no `Cargo.toml` (e no `Cargo.lock`).
 
-- **PATCH** para correção; **MINOR** para feature ou mudança visível compatível; **MAJOR** para quebra (dados sem migração).
-- Antes da 1.0.0, quebra também sobe só o MINOR. Se a atualização exigir ação de quem roda o bot (configuração ou intent novos), o PR diz qual.
-- O PR diz de qual versão para qual subiu e por quê. A tag `vX.Y.Z` é criada por um humano, depois do merge.
+- **PATCH** para correção; **MINOR** para feature ou mudança visível compatível; **MAJOR** para quebra (dados sem migração). Antes da 1.0.0, quebra também sobe só o MINOR.
+- PRs para a `develop` **não** mexem na versão. Ela sobe uma vez por release, num PR `chore/release-<versão>` para a `develop`, antes do PR `develop → main`. O hotfix sobe o PATCH no próprio PR.
+- O PR de release diz de qual versão para qual e por quê, e se a atualização exige ação de quem roda o bot (configuração ou intent novos). A tag `vX.Y.Z` é criada por um humano, depois do merge na `main`.
 
 ## Git
 
-- Base: `main`. Branches `feature/<slug>`, `fix/<slug>` ou `chore/<slug>`.
-- Nunca commitar direto em `main`, nunca force-push.
+- Duas branches longas: **`develop`** (a padrão do repositório, onde entra o dia a dia) e **`main`** (o que foi lançado). Nunca commitar direto em nenhuma das duas, nunca force-push.
+- Uma branch por tarefa, saída de `origin/develop`, com PR para a `develop`: `feature/<slug>`, `fix/<slug>` ou `chore/<slug>`.
+- **Hotfix** (`hotfix/<slug>`): só para bug urgente que não pode esperar o que já está na `develop`. Sai de `origin/main`, PR para a `main`, com teste de regressão e o PATCH. Depois do merge, a `main` volta para a `develop` num PR.
+- **Release:** PR `develop → main`, mesclado com **Create a merge commit**, nunca squash nem rebase (senão as duas branches divergem a cada release).
 - Agentes commitam e fazem push só na própria branch e só quando pedido. **Quem faz o merge é um humano.**
 - Commits curtos no imperativo, com escopo quando ajudar (`pedido: add claim button`).
 - O progresso de um build fica em `.sakura/work/<slug>/` (fora do Git).
@@ -82,7 +85,8 @@ Tempo que passou sem cronômetro é somado por estimativa, dizendo que é estima
 | 2. Plano | `docs/plans/YYYY-MM-DD-<slug>.md` | um humano aprova | `sakura-plan` |
 | 3. Build | commits em `feature/<slug>` | teste falhando primeiro | `sakura-build` |
 | 4. Review | achados corrigidos ou registrados | nada Critical/Important aberto | `sakura-review` |
-| 5. PR | PR para `main` | um humano faz o merge | `sakura-pr` |
+| 5. PR | PR para `develop` | um humano faz o merge | `sakura-pr` |
+| 6. Release | PR `develop → main` e a tag `vX.Y.Z` | um humano faz o merge e cria a tag | nenhuma (agente nunca) |
 
 - Bug: `sakura-fix`, depois etapas 4 e 5.
 - How-to: `sakura-data` (banco) e `sakura-discord` (comandos, botões, permissões, lembretes).

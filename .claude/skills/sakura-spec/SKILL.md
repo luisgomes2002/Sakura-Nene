@@ -13,7 +13,7 @@ Output: an approved spec in `docs/specs/`. **No code or plan until a human appro
 ## 1. Check what exists
 - Read `AGENTS.md` and any spec about the same area.
 - `git fetch -q` and look at unmerged branches: if someone is already building it, say so and wait.
-- Create `feature/<slug>` from `origin/main` before writing. Don't touch changes that aren't yours.
+- Create `feature/<slug>` from `origin/develop` before writing. Don't touch changes that aren't yours.
 
 ## 2. Interview
 One question per message, in plain Portuguese, anchored in a real moment ("conta a última vez que..."). Cover: the problem and who has it (technical and non-technical people), what success looks like, what is out, who may do it, who sees it, and how long the data is kept. When they say "you decide", propose something concrete and mark it as your call.

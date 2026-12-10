@@ -12,7 +12,7 @@ Plan: $ARGUMENTS
 
 ## Setup
 1. Read the plan and spec. Global Constraints and Review Focus apply to every task.
-2. Switch to the plan's branch. Never work on `main`.
+2. Switch to the plan's branch. Never work on `develop` or `main`.
 3. Progress record: `.sakura/work/<slug>/progress.md`, first line `# plan: <path>`. If it exists, resume at the first task without `Task N: complete`, and trust `git log` over memory.
 
 ## Per task, in order

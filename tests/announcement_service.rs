@@ -141,7 +141,7 @@ async fn database() -> (TempDir, Repo, Announcements) {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("teste.db");
     let repo = Repo::open(path.to_str().unwrap()).await.unwrap();
-    let announcements = Announcements::new_item(&repo);
+    let announcements = Announcements::new(&repo);
     (folder, repo, announcements)
 }
 

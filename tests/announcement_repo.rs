@@ -13,7 +13,7 @@ async fn database() -> (TempDir, Announcements) {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("teste.db");
     let repo = Repo::open(path.to_str().unwrap()).await.unwrap();
-    (folder, Announcements::new_item(&repo))
+    (folder, Announcements::new(&repo))
 }
 
 fn now() -> DateTime<Utc> {

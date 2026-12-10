@@ -12,9 +12,10 @@ Branch: $ARGUMENTS (default: current)
 ```bash
 slug=<slug>; mkdir -p .sakura/work/$slug
 git fetch -q origin
-{ git log --oneline origin/main..HEAD; echo; git diff --stat origin/main...HEAD; echo; \
-  git diff -U10 origin/main...HEAD; } > .sakura/work/$slug/review.diff
+{ git log --oneline origin/develop..HEAD; echo; git diff --stat origin/develop...HEAD; echo; \
+  git diff -U10 origin/develop...HEAD; } > .sakura/work/$slug/review.diff
 ```
+In a `hotfix/<slug>`, use `origin/main` instead of `origin/develop`.
 
 ## 2. Dispatch reviewers in parallel
 Give each the package path, the spec and plan paths, the Review Focus and the progress record.

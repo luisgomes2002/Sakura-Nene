@@ -11,7 +11,7 @@ Bug: $ARGUMENTS
 **No fix without a root cause, and no root cause without evidence.**
 
 ## 1. Is it really a fix?
-If it needs a new command, new stored data or behavior nobody specified, it's a feature: use `sakura-spec`. Otherwise create `fix/<slug>` from `origin/main`.
+If it needs a new command, new stored data or behavior nobody specified, it's a feature: use `sakura-spec`. Otherwise create `fix/<slug>` from `origin/develop`. Only an urgent bug that can't wait for what is already in `develop` is a `hotfix/<slug>` from `origin/main` (AGENTS.md → Git).
 
 ## 2. Reproduce and gather evidence
 - Exact command or button, who ran it (roles), expected vs actual, and the log.

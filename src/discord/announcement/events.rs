@@ -86,7 +86,7 @@ pub async fn handle_click(
         http,
         data,
         interaction,
-        repo: Announcements::new_item(&data.repo),
+        repo: Announcements::new(&data.repo),
         discord: Discord {
             http: http.clone(),
             config: data.config.clone(),
@@ -352,7 +352,7 @@ async fn send(
         config: data.config.clone(),
     };
     let result = service::send(
-        &Announcements::new_item(&data.repo),
+        &Announcements::new(&data.repo),
         &discord,
         &data.config.areas,
         data.config.announcements_channel_id,

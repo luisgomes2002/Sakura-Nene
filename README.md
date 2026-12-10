@@ -97,4 +97,4 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Os testes não precisam de Discord nem de token. As regras do projeto estão no [AGENTS.md](AGENTS.md); as especificações do `/request`, do `/announcement` e do `/meeting`, em [docs/specs](docs/specs).
+O dia a dia entra na branch `develop`; a `main` é o que foi lançado (regras no [AGENTS.md](AGENTS.md)). Os testes não precisam de Discord nem de token, e o GitHub Actions os roda em cada PR. As regras do projeto estão no [AGENTS.md](AGENTS.md); as especificações do `/request`, do `/announcement` e do `/meeting`, em [docs/specs](docs/specs).
