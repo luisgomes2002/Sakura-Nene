@@ -8,6 +8,9 @@ use sakura_nene::announcement::input::Input;
 use sakura_nene::announcement::repo::{Announcements, NewAnnouncement};
 use sakura_nene::config::Config;
 use sakura_nene::discord::{events, BotData};
+use sakura_nene::meeting::domain::State;
+use sakura_nene::meeting::input as meeting_input;
+use sakura_nene::meeting::repo::{Meetings, NewMeeting};
 use sakura_nene::request::repo::Repo;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -293,6 +296,83 @@ fn as_admin(mut interaction: Interaction) -> Interaction {
         }
     }
     interaction
+}
+
+#[tokio::test]
+async fn outsider_does_not_get_the_meeting_form() {
+    let (_folder, data) = data().await;
+    let (http, received) = client().await;
+    let menu = json!({"custom_id": "reuniao:destino", "component_type": 3, "values": ["*"]});
+
+    let outsider = click("100", "99", "1", menu.clone());
+    let _ = events::handle_interaction(&http, &outsider, &data).await;
+    let (_, body) = received.lock().unwrap().last().unwrap().clone();
+    assert_eq!(body["type"], 4, "mensagem, não formulário: {body}");
+
+    received.lock().unwrap().clear();
+    let _ = events::handle_interaction(&http, &click("100", "10", "1", menu), &data).await;
+    let (_, body) = received.lock().unwrap().last().unwrap().clone();
+    assert_eq!(body["data"]["custom_id"], "reuniao:form:*");
+}
+
+/// Reunião para `rh`, marcada pela pessoa 1, com a pessoa 2 convidada e o cartão na mensagem 300.
+async fn with_meeting(data: &BotData) -> Meetings {
+    let repo = Meetings::new(&data.repo);
+    let now = chrono::Utc::now();
+    let guest = |user_id| Recipient {
+        user_id,
+        channel_id: 200,
+    };
+    let new = NewMeeting {
+        server_id: 100,
+        audience: Audience::Areas(vec!["rh".into()]),
+        author_id: 1,
+        input: meeting_input::Input {
+            title: "t".into(),
+            location: None,
+            starts_at: now + chrono::TimeDelta::hours(2),
+        },
+        channels: vec![200],
+        guests: vec![guest(1), guest(2)],
+        created_at: now,
+    };
+    repo.insert(&new).await.unwrap().unwrap();
+    repo.save_card(1, 200, 300).await.unwrap();
+    repo
+}
+
+#[tokio::test]
+async fn answer_from_other_server_is_refused() {
+    let (_folder, data) = data().await;
+    let (http, received) = client().await;
+    let repo = with_meeting(&data).await;
+
+    let going = click("555", "10", "300", button("reuniao:vou:1"));
+    let _ = events::handle_interaction(&http, &going, &data).await;
+    assert_eq!(repo.find(1).await.unwrap().unwrap().going, [1]);
+
+    // O Discord falso só aceita uma primeira resposta por interação.
+    received.lock().unwrap().clear();
+    let going = click("100", "10", "300", button("reuniao:vou:1"));
+    let _ = events::handle_interaction(&http, &going, &data).await;
+    assert_eq!(repo.find(1).await.unwrap().unwrap().going, [1, 2]);
+}
+
+#[tokio::test]
+async fn only_author_or_admin_cancels_by_button() {
+    let (_folder, data) = data().await;
+    let (http, received) = client().await;
+    let repo = with_meeting(&data).await;
+
+    let cancel = click("100", "10", "300", button("reuniao:cancelar:1"));
+    let _ = events::handle_interaction(&http, &cancel, &data).await;
+    let state = repo.find(1).await.unwrap().unwrap().state;
+    assert_eq!(state, State::Scheduled);
+
+    received.lock().unwrap().clear();
+    let _ = events::handle_interaction(&http, &as_admin(cancel), &data).await;
+    let state = repo.find(1).await.unwrap().unwrap().state;
+    assert_eq!(state, State::Cancelled);
 }
 
 #[tokio::test]

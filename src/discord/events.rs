@@ -13,6 +13,7 @@ use poise::CreateReply;
 use super::announcement;
 use super::commands::roles;
 use super::ids::Id;
+use super::meeting;
 use super::messenger::Discord;
 use super::{messages, texts, BotData, BotError};
 use crate::request::domain::{self, Action, Actor, Denied, Request};
@@ -88,6 +89,9 @@ async fn handle_click(
 ) -> Result<(), BotError> {
     if let Some(id) = announcement::ids::Id::parse(&click.data.custom_id) {
         return announcement::events::handle_click(http, data, click, id).await;
+    }
+    if let Some(id) = meeting::ids::Id::parse(&click.data.custom_id) {
+        return meeting::events::handle_click(http, data, click, id).await;
     }
     let Some(id) = Id::parse(&click.data.custom_id) else {
         return Ok(());
@@ -394,6 +398,10 @@ async fn handle_form(
     if let Some(id) = announcement::ids::Id::parse(&form.data.custom_id) {
         defer_form(http, form).await?;
         return announcement::events::handle_form(http, data, form, id).await;
+    }
+    if let Some(id) = meeting::ids::Id::parse(&form.data.custom_id) {
+        defer_form(http, form).await?;
+        return meeting::events::handle_form(http, data, form, id).await;
     }
     let Some(id) = Id::parse(&form.data.custom_id) else {
         return Ok(());
