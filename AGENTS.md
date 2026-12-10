@@ -8,7 +8,7 @@ Bot de Discord em Rust para a comunicação da equipe do Murasaki Languages, ent
 
 ## Escopo da primeira versão
 
-- `/pedido`: uma área pede algo a outra, com responsável e botões "peguei" e "feito".
+- `/request`: uma área pede algo a outra, com responsável e botões "peguei" e "feito".
 - `/announcement`: comunicado com botão "li", para saber quem ainda não viu.
 - Reuniões: confirmação de presença e lembrete.
 
@@ -27,6 +27,7 @@ Dados pessoais, senhas e acessos são passados por outros meios. O bot serve par
 
 ## Arquitetura
 
+- **Nomes no código sempre em inglês:** variáveis, funções, tipos, módulos e testes. Mensagens e botões que a pessoa vê continuam em português.
 - **Regra de negócio separada do Discord.** Estados de um pedido, quem pode fazer o quê e quando lembrar são funções e tipos testáveis sem token nem rede.
 - Os comandos e botões só leem a interação, chamam a regra e respondem.
 - O acesso ao banco fica atrás de um módulo próprio.
