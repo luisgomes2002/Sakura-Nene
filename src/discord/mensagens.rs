@@ -204,7 +204,7 @@ pub fn texto_do_erro_de_entrada(erro: &ErroEntrada) -> String {
 }
 
 /// `parse` vazio: nada é notificado, a não ser o que for liberado depois.
-fn sem_mencoes() -> CreateAllowedMentions {
+pub(super) fn sem_mencoes() -> CreateAllowedMentions {
     CreateAllowedMentions::new()
 }
 

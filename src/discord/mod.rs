@@ -1,4 +1,5 @@
 pub mod comandos;
+pub mod comunicado;
 pub mod eventos;
 pub mod ids;
 pub mod mensageiro;
