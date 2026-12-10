@@ -4,13 +4,13 @@ Bot de Discord em Rust para a comunicação da equipe do Murasaki Languages, ent
 
 ## Estado atual
 
-`/request` (antes `/pedido`) e `/announcement` (antes `/aviso`) estão implementados (specs e planos em `docs/`). Reuniões ainda não começaram.
+`/request` (antes `/pedido`), `/announcement` (antes `/aviso`) e `/meeting` (reuniões) estão implementados (specs e planos em `docs/`).
 
 ## Escopo da primeira versão
 
 - `/request`: uma área pede algo a outra, com responsável e botões "peguei" e "feito".
 - `/announcement`: comunicado com botão "li", para saber quem ainda não viu.
-- Reuniões: confirmação de presença e lembrete.
+- `/meeting`: reuniões com confirmação de presença e lembrete.
 
 Fora do escopo por enquanto: GitHub, daily, ausências, onboarding e feedback anônimo.
 
@@ -31,7 +31,7 @@ Dados pessoais, senhas e acessos são passados por outros meios. O bot serve par
 - **Regra de negócio separada do Discord.** Estados de um pedido, quem pode fazer o quê e quando lembrar são funções e tipos testáveis sem token nem rede.
 - Os comandos e botões só leem a interação, chamam a regra e respondem.
 - O acesso ao banco fica atrás de um módulo próprio.
-- `src/request/` e `src/announcement/` (regras, banco e casos de uso) não conhecem o Discord e falam com ele pelas traits `Messenger` e `AnnouncementMessenger`; `src/discord/` traduz interações e monta mensagens.
+- `src/request/`, `src/announcement/` e `src/meeting/` (regras, banco e casos de uso) não conhecem o Discord e falam com ele pelas traits `Messenger`, `AnnouncementMessenger` e `MeetingMessenger`; o destino e os destinatários comuns ficam em `src/audience.rs`; `src/discord/` traduz interações e monta mensagens.
 
 ## Checks (todos rodam no PC)
 
