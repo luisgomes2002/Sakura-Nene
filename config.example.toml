@@ -1,0 +1,41 @@
+# Copie para config.toml (que fica fora do Git) e troque os números pelos ids do seu servidor.
+# Para ver os ids no Discord: Configurações > Avançado > Modo de desenvolvedor, depois "Copiar ID".
+
+servidor_id = 100000000000000000
+banco = "sakura.db"
+
+[[areas]]
+chave = "tecnicos"
+nome = "Técnicos"
+cargo_id = 200000000000000001
+canal_id = 300000000000000001
+
+[[areas]]
+chave = "rh"
+nome = "RH"
+cargo_id = 200000000000000002
+canal_id = 300000000000000002
+
+[[areas]]
+chave = "financeiro"
+nome = "Financeiro"
+cargo_id = 200000000000000003
+canal_id = 300000000000000003
+
+[[areas]]
+chave = "marketing"
+nome = "Marketing"
+cargo_id = 200000000000000004
+canal_id = 300000000000000004
+
+[[areas]]
+chave = "suporte"
+nome = "Suporte"
+cargo_id = 200000000000000005
+canal_id = 300000000000000005
+
+[[areas]]
+chave = "conteudo"
+nome = "Conteúdo"
+cargo_id = 200000000000000006
+canal_id = 300000000000000006

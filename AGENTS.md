@@ -4,7 +4,7 @@ Bot de Discord em Rust para a comunicação da equipe do Murasaki Languages, ent
 
 ## Estado atual
 
-O repositório ainda tem o bot antigo em TypeScript (`SakuraNene/`, de 2024). Ele será apagado e substituído por um projeto Rust. **Ainda não existe código Rust**: os comandos abaixo valem a partir do primeiro `Cargo.toml`.
+`/pedido` está implementado (spec e plano em `docs/`). `/aviso` e reuniões ainda não começaram.
 
 ## Escopo da primeira versão
 
@@ -14,10 +14,14 @@ O repositório ainda tem o bot antigo em TypeScript (`SakuraNene/`, de 2024). El
 
 Fora do escopo por enquanto: GitHub, daily, ausências, onboarding e feedback anônimo.
 
+## O que não passa pelo bot
+
+Dados pessoais, senhas e acessos são passados por outros meios. O bot serve para pedidos, avisos, conversas e lembretes, para reduzir o uso de WhatsApp e e-mail.
+
 ## Stack
 
 - Rust, `poise` (sobre `serenity`) e `tokio`.
-- SQLite para os dados. A biblioteca de acesso é decidida na primeira spec que gravar algo.
+- SQLite para os dados, com `sqlx`. Migrações em `migrations/`, nunca editadas depois de mescladas e sempre com quebra de linha LF (`.gitattributes`).
 - Segredos em `.env` (`BOT_TOKEN`), nunca no Git, em logs ou em respostas.
 
 ## Arquitetura
@@ -25,6 +29,7 @@ Fora do escopo por enquanto: GitHub, daily, ausências, onboarding e feedback an
 - **Regra de negócio separada do Discord.** Estados de um pedido, quem pode fazer o quê e quando lembrar são funções e tipos testáveis sem token nem rede.
 - Os comandos e botões só leem a interação, chamam a regra e respondem.
 - O acesso ao banco fica atrás de um módulo próprio.
+- `src/pedido/` (regras, banco e casos de uso) não conhece o Discord e fala com ele pela trait `Mensageiro`; `src/discord/` traduz interações e monta mensagens.
 
 ## Checks (todos rodam no PC)
 

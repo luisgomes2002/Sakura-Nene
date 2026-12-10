@@ -1,0 +1,22 @@
+[package]
+name = "sakura-nene"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+chrono = "0.4"
+chrono-tz = "0.10"
+dotenvy = "0.15"
+poise = "0.7.1"
+serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "migrate", "macros", "chrono"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["net", "io-util"] }
