@@ -39,6 +39,11 @@ impl Repo {
         Ok(Repo { pool })
     }
 
+    /// O mesmo banco guarda os comunicados.
+    pub(crate) fn pool(&self) -> &SqlitePool {
+        &self.pool
+    }
+
     /// `None` quando a pessoa já está no limite de pedidos não encerrados.
     pub async fn inserir(&self, novo: &NovoPedido) -> sqlx::Result<Option<Pedido>> {
         let linha = sqlx::query(
