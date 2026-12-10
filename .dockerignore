@@ -1,0 +1,7 @@
+# Só entra na imagem o que a compilação usa. Segredos e dados nunca.
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!migrations
+!src
