@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use poise::serenity_prelude::{ApplicationId, Http, HttpBuilder, Interaction};
+use poise::serenity_prelude::{ApplicationId, Http, HttpBuilder, Interaction, Permissions};
 use sakura_nene::comunicado::dominio::{Destinatario, Destino};
 use sakura_nene::comunicado::entrada::Entrada;
 use sakura_nene::comunicado::repo::{Comunicados, Novo};
@@ -172,6 +172,26 @@ async fn quem_nao_e_da_equipe_nao_abre_o_formulario() {
     assert_eq!(corpo["data"]["custom_id"], "comunicado:form:*");
 }
 
+/// Cancelar de novo não pode deixar os botões na mensagem de quem falta.
+#[tokio::test]
+async fn cancelar_ja_cancelado_tira_os_botoes() {
+    let (_pasta, dados) = dados().await;
+    let (http, recebidos) = cliente().await;
+    let repo = com_comunicado(&dados).await;
+    repo.cancelar(1, chrono::Utc::now()).await.unwrap();
+
+    let cancelar = clique("100", "10", "300", botao("comunicado:cancelar:1"));
+    let _ = eventos::tratar_interacao(&http, &como_administrador(cancelar), &dados).await;
+
+    let recebidos = recebidos.lock().unwrap();
+    assert!(
+        recebidos.iter().any(|(caminho, corpo)| {
+            caminho.ends_with("/messages/@original") && corpo["components"] == json!([])
+        }),
+        "{recebidos:?}"
+    );
+}
+
 /// Um comunicado para `rh`, com o cartão na mensagem 300 e a pessoa 2 como destinatária.
 async fn com_comunicado(dados: &Dados) -> Comunicados {
     let repo = Comunicados::novo(&dados.repo);
@@ -232,6 +252,47 @@ async fn li_em_cartao_repetido_redesenha_o_clicado() {
         let fim = format!("/channels/200/messages/{mensagem}");
         assert!(caminhos.iter().any(|c| c.ends_with(&fim)), "{caminhos:?}");
     }
+}
+
+#[tokio::test]
+async fn quem_falta_so_para_autor_ou_administrador() {
+    let (_pasta, dados) = dados().await;
+    let (http, recebidos) = cliente().await;
+    com_comunicado(&dados).await;
+    let seguimentos = || -> Vec<Value> {
+        let mut recebidos = recebidos.lock().unwrap();
+        recebidos
+            .drain(..)
+            .filter(|(caminho, _)| caminho.contains("/webhooks/"))
+            .map(|(_, corpo)| corpo)
+            .collect()
+    };
+
+    // A pessoa 2 não enviou o comunicado 1 e não é administradora.
+    let ver = clique("100", "10", "300", botao("comunicado:ver:1"));
+    let _ = eventos::tratar_interacao(&http, &ver, &dados).await;
+    let negada = seguimentos()[0].clone();
+    assert!(negada["content"]
+        .as_str()
+        .unwrap()
+        .contains("Só quem enviou"));
+    assert_eq!(negada["embeds"], json!([]), "{negada}");
+    assert_eq!(negada["allowed_mentions"]["parse"], json!([]), "{negada}");
+
+    let como_admin = como_administrador(ver);
+    let _ = eventos::tratar_interacao(&http, &como_admin, &dados).await;
+    let lista = seguimentos()[0].clone();
+    assert_eq!(lista["flags"], json!(64), "só para quem clicou");
+    assert!(lista.to_string().contains("Quem falta ler"), "{lista}");
+}
+
+fn como_administrador(mut interacao: Interaction) -> Interaction {
+    if let Interaction::Component(clique) = &mut interacao {
+        if let Some(membro) = &mut clique.member {
+            membro.permissions = Some(Permissions::ADMINISTRATOR);
+        }
+    }
+    interacao
 }
 
 #[tokio::test]

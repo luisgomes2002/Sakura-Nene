@@ -57,11 +57,18 @@ pub fn texto_da_cobranca(cobranca: &Cobranca) -> String {
     let Cobranca {
         avisados,
         bloqueados,
+        sem_cartao,
     } = cobranca;
-    if *avisados == 0 && bloqueados.is_empty() {
+    if *avisados == 0 && bloqueados.is_empty() && *sem_cartao == 0 {
         return "Ninguém para cobrar agora.".to_owned();
     }
-    let texto = format!("Cobrança enviada para {avisados} pessoa(s).");
+    let mut texto = format!("Cobrança enviada para {avisados} pessoa(s).");
+    if *sem_cartao > 0 {
+        texto = format!(
+            "{texto}\n{sem_cartao} pessoa(s) ficaram de fora: o cartão do canal delas ainda não \
+             foi registrado. Avise um administrador para reiniciar o bot."
+        );
+    }
     if bloqueados.is_empty() {
         return texto;
     }
@@ -115,11 +122,18 @@ mod tests {
         let feita = Cobranca {
             avisados: 3,
             bloqueados: (0..300).map(|i| i64::MAX - i).collect(),
+            sem_cartao: 0,
         };
         let texto = texto_da_cobranca(&feita);
         assert!(texto.contains('3') && texto.contains("bloqueada"));
         assert!(texto.contains("e mais 250"), "{texto}");
         assert!(texto.chars().count() <= 2000);
         assert!(texto_da_cobranca(&Cobranca::default()).contains("Ninguém"));
+        let pendente = Cobranca {
+            sem_cartao: 2,
+            ..Cobranca::default()
+        };
+        let texto = texto_da_cobranca(&pendente);
+        assert!(texto.contains('2') && !texto.contains("Ninguém"), "{texto}");
     }
 }

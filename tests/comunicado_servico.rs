@@ -42,6 +42,12 @@ struct Falso {
     canal_quebrado: Option<i64>,
     edicao_falha: bool,
     dm_bloqueada: Option<i64>,
+    /// Contagem de leituras de cada edição.
+    contagens: Mutex<Vec<i64>>,
+    /// Alguém clica em Li enquanto o primeiro cartão é editado.
+    li_durante_edicao: Mutex<Option<(Comunicados, i64, i64)>>,
+    /// Outro Cobrar vence enquanto os membros são lidos.
+    cobranca_durante_leitura: Mutex<Option<(Comunicados, i64)>>,
 }
 
 impl Falso {
@@ -79,6 +85,10 @@ impl Falso {
 
 impl MensageiroDeComunicado for Falso {
     async fn membros(&self) -> Result<Vec<Membro>, Falha> {
+        let rival = self.cobranca_durante_leitura.lock().unwrap().take();
+        if let Some((repo, id)) = rival {
+            repo.marcar_cobranca(id, agora()).await.unwrap();
+        }
         self.membros
             .lock()
             .unwrap()
@@ -99,6 +109,11 @@ impl MensageiroDeComunicado for Falso {
             return Err(Falha("apagada".into()));
         }
         self.anotar(Acao::Atualizou(canal, mensagem, c.estado));
+        self.contagens.lock().unwrap().push(c.lidos);
+        let outro = self.li_durante_edicao.lock().unwrap().take();
+        if let Some((repo, id, usuario)) = outro {
+            repo.marcar_lido(id, usuario, agora()).await.unwrap();
+        }
         Ok(())
     }
 
@@ -374,7 +389,8 @@ async fn cobrar_envia_so_a_quem_falta_e_conta_bloqueados() {
         feita,
         Cobranca {
             avisados: 1,
-            bloqueados: vec![BIA]
+            bloqueados: vec![BIA],
+            sem_cartao: 0,
         }
     );
     assert_eq!(falso.novidades(), [Acao::Cobrou(CAIO, 200, 201)]);
@@ -454,4 +470,54 @@ async fn republica_cartao_que_faltou() {
         .await
         .unwrap();
     assert_eq!(falso.novidades(), [Acao::Publicou(200)]);
+}
+
+#[tokio::test]
+async fn leitura_simultanea_nao_deixa_a_contagem_antiga() {
+    let (_pasta, _, repo) = banco().await;
+    let falso = Falso::equipe();
+    let id = enviado(&repo, &falso).await;
+    *falso.li_durante_edicao.lock().unwrap() = Some((repo.clone(), id, CAIO));
+    ler(&repo, &falso, 1, id, BIA, agora()).await.unwrap();
+    assert_eq!(falso.contagens.lock().unwrap().last(), Some(&2));
+}
+
+#[tokio::test]
+async fn quem_perde_a_corrida_do_cobrar_nao_envia() {
+    let (_pasta, _, repo) = banco().await;
+    let falso = Falso::equipe();
+    let id = enviado(&repo, &falso).await;
+    *falso.cobranca_durante_leitura.lock().unwrap() = Some((repo.clone(), id));
+    let erro = cobrar(&repo, &falso, 1, id, DONA, agora()).await;
+    assert!(matches!(
+        erro,
+        Err(ErroAcao::Negado(Negado::CobrarDepois(_)))
+    ));
+    assert!(falso.novidades().is_empty());
+}
+
+#[tokio::test]
+async fn sem_cartao_gravado_nao_gasta_a_cobranca() {
+    let (_pasta, _, repo) = banco().await;
+    let falso = Falso::equipe();
+    let novo = sakura_nene::comunicado::repo::Novo {
+        servidor_id: 1,
+        destino: duas_areas(),
+        autor_id: AUTORA,
+        entrada: Entrada {
+            titulo: "t".into(),
+            texto: "x".into(),
+        },
+        canais: vec![100],
+        destinatarios: vec![sakura_nene::comunicado::dominio::Destinatario {
+            usuario_id: BIA,
+            canal_id: 100,
+        }],
+        criado_em: agora(),
+    };
+    let id = repo.inserir(&novo).await.unwrap().unwrap().id;
+    let feita = cobrar(&repo, &falso, 1, id, DONA, agora()).await.unwrap();
+    assert_eq!((feita.avisados, feita.sem_cartao), (0, 1));
+    assert!(falso.novidades().is_empty());
+    assert_eq!(buscar(&repo, id).await.cobrado_em, None);
 }

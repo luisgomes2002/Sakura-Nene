@@ -240,7 +240,7 @@ Decisões: o menu abre o formulário como primeira resposta; os demais cliques e
 1. Ligar o Server Members Intent, preencher `canal_avisos_id` e subir.
 2. Enviar para **Todos** e para duas áreas; conferir cartões e menções.
 3. Com outra conta: **Li** duas vezes; conferir a contagem em todos os cartões.
-4. **Quem falta**, **Cobrar** (duas vezes seguidas) e **Cancelar**.
+4. **Quem falta**, **Cobrar** (duas vezes seguidas) e **Cancelar**. Uma segunda conta no mesmo canal não pode ver a resposta de **Quem falta**.
 5. Com conta que não é autora nem administradora: clicar **Quem falta**.
 6. Reiniciar o bot e clicar num cartão antigo.
 7. Enviar 5 comunicados, conferir `/announcement list` e que o sexto é recusado.

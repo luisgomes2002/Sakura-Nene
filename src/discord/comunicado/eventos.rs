@@ -12,7 +12,7 @@ use poise::CreateReply;
 
 use super::ids::Id;
 use super::{mensagens, textos};
-use crate::comunicado::dominio::{Ator, Destino};
+use crate::comunicado::dominio::{Ator, Destino, Negado};
 use crate::comunicado::entrada::{ler_entrada, ErroEntrada};
 use crate::comunicado::repo::Comunicados;
 use crate::comunicado::servico::{self, Envio, ErroAcao, ErroEnviar, Leitura};
@@ -226,7 +226,7 @@ async fn cobrar(clique: &Clique<'_>, id: i64) -> Result<(), Erro> {
     .await;
     match resultado {
         Ok(feita) => clique.responder(textos::texto_da_cobranca(&feita)).await,
-        Err(erro) => clique.falhou(&erro).await,
+        Err(erro) => falhou_em_quem_falta(clique, &erro).await,
     }
 }
 
@@ -243,17 +243,30 @@ async fn cancelar(clique: &Clique<'_>, id: i64) -> Result<(), Erro> {
     .await;
     match resultado {
         Ok(_) => {
-            let sem_botoes = EditInteractionResponse::new().components(vec![]);
-            clique
-                .interacao
-                .edit_response(clique.http, sem_botoes)
-                .await?;
+            tirar_botoes(clique).await?;
             clique
                 .responder(format!("Comunicado #{id} cancelado."))
                 .await
         }
-        Err(erro) => clique.falhou(&erro).await,
+        Err(erro) => falhou_em_quem_falta(clique, &erro).await,
     }
+}
+
+async fn tirar_botoes(clique: &Clique<'_>) -> Result<(), Erro> {
+    let sem_botoes = EditInteractionResponse::new().components(vec![]);
+    clique
+        .interacao
+        .edit_response(clique.http, sem_botoes)
+        .await?;
+    Ok(())
+}
+
+/// Na mensagem de **Quem falta**, um comunicado já cancelado perde os botões.
+async fn falhou_em_quem_falta(clique: &Clique<'_>, erro: &ErroAcao) -> Result<(), Erro> {
+    if matches!(erro, ErroAcao::Negado(Negado::Cancelado)) {
+        tirar_botoes(clique).await?;
+    }
+    clique.falhou(erro).await
 }
 
 async fn pagina_da_lista(clique: &Clique<'_>, pagina: u32) -> Result<(), Erro> {

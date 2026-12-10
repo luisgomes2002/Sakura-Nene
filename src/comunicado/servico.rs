@@ -6,12 +6,17 @@ use std::future::Future;
 use chrono::{DateTime, Utc};
 use tracing::warn;
 
-use super::dominio::{canais, destinatarios, Ator, Comunicado, Destino, Membro, Negado};
+use super::dominio::{
+    canais, destinatarios, Ator, Comunicado, Destinatario, Destino, Membro, Negado,
+};
 use super::entrada::Entrada;
 use super::repo::{Comunicados, Novo};
 use crate::config::Area;
 use crate::pedido::dominio::e_da_equipe;
 use crate::pedido::servico::Falha;
+
+/// Teto para o redesenho não correr atrás de cliques sem fim.
+const MAXIMO_DE_REDESENHOS: usize = 3;
 
 /// Tudo o que os comunicados pedem ao Discord.
 pub trait MensageiroDeComunicado: Send + Sync {
@@ -80,6 +85,8 @@ pub enum Leitura {
 pub struct Cobranca {
     pub avisados: usize,
     pub bloqueados: Vec<i64>,
+    /// Quem ficou de fora porque o cartão do canal ainda não foi gravado.
+    pub sem_cartao: usize,
 }
 
 pub async fn enviar<M: MensageiroDeComunicado>(
@@ -193,6 +200,23 @@ pub async fn cobrar<M: MensageiroDeComunicado>(
     if faltam.is_empty() {
         return Ok(Cobranca::default());
     }
+    // Sem cartão publicado não há para onde apontar: a republicação resolve.
+    let cartoes = repo.cartoes(id).await.map_err(ErroAcao::Banco)?;
+    let total = faltam.len();
+    let alcancaveis: Vec<(Destinatario, i64)> = faltam
+        .into_iter()
+        .filter_map(|pessoa| {
+            let cartao = cartoes.iter().find(|c| c.canal_id == pessoa.canal_id)?;
+            Some((pessoa, cartao.mensagem_id?))
+        })
+        .collect();
+    let mut feita = Cobranca {
+        sem_cartao: total - alcancaveis.len(),
+        ..Cobranca::default()
+    };
+    if alcancaveis.is_empty() {
+        return Ok(feita);
+    }
     // Marca antes de enviar: dois cliques não cobram duas vezes.
     let ganhou = repo
         .marcar_cobranca(id, agora)
@@ -204,14 +228,7 @@ pub async fn cobrar<M: MensageiroDeComunicado>(
         let negado = negado.unwrap_or(Negado::CobrarDepois(agora));
         return Err(negar(repo, mensageiro, &atual, negado).await);
     }
-    let cartoes = repo.cartoes(id).await.map_err(ErroAcao::Banco)?;
-    let mut feita = Cobranca::default();
-    for pessoa in faltam {
-        let cartao = cartoes.iter().find(|c| c.canal_id == pessoa.canal_id);
-        // Sem cartão publicado não há para onde apontar: a republicação resolve.
-        let Some(mensagem_id) = cartao.and_then(|c| c.mensagem_id) else {
-            continue;
-        };
+    for (pessoa, mensagem_id) in alcancaveis {
         let envio = mensageiro.cobrar(&comunicado, pessoa.usuario_id, pessoa.canal_id, mensagem_id);
         if registrar(id, "cobrança", envio.await) {
             feita.avisados += 1;
@@ -345,8 +362,28 @@ async fn buscar(repo: &Comunicados, servidor_id: i64, id: i64) -> Result<Comunic
         .ok_or(ErroAcao::Inexistente)
 }
 
-/// Redesenha todos os cartões publicados.
+/// Redesenha os cartões publicados. Se o comunicado mudou enquanto eram editados, redesenha de
+/// novo: duas leituras juntas não podem deixar a contagem antiga.
 async fn atualizar<M: MensageiroDeComunicado>(
+    repo: &Comunicados,
+    mensageiro: &M,
+    comunicado: &Comunicado,
+) {
+    let mut mostrado = comunicado.clone();
+    for _ in 0..MAXIMO_DE_REDESENHOS {
+        redesenhar(repo, mensageiro, &mostrado).await;
+        let Ok(Some(atual)) = repo.buscar(mostrado.id).await else {
+            return;
+        };
+        let retrato = |c: &Comunicado| (c.lidos, c.total, c.estado);
+        if retrato(&atual) == retrato(&mostrado) {
+            return;
+        }
+        mostrado = atual;
+    }
+}
+
+async fn redesenhar<M: MensageiroDeComunicado>(
     repo: &Comunicados,
     mensageiro: &M,
     comunicado: &Comunicado,

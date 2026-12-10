@@ -371,7 +371,8 @@ pub(super) async fn responder_clique(
 ) -> Result<(), Erro> {
     let mensagem = CreateInteractionResponseFollowup::new()
         .content(texto)
-        .ephemeral(true);
+        .ephemeral(true)
+        .allowed_mentions(mensagens::sem_mencoes());
     clique.create_followup(http, mensagem).await?;
     Ok(())
 }
