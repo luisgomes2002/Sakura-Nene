@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.95-slim-bookworm AS build
+# Debian 13 nas duas etapas: o programa compilado precisa da mesma versão da biblioteca C.
+FROM rust:1.100.1-slim-trixie AS build
 WORKDIR /app
 # Limita a compilação para o computador continuar utilizável.
 ARG JOBS=4
@@ -8,17 +9,17 @@ COPY Cargo.toml Cargo.lock build.rs ./
 COPY migrations migrations
 COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/app/target \
-    cargo build --release --locked && cp target/release/sakura-nene /usr/local/bin/sakura-nene
+    --mount=type=cache,id=sakura-target-trixie,target=/app/target \
+    cargo build --release --locked && cp target/release/sakura-nene /usr/local/bin/sakura-nene \
+    && mkdir /dados
 
-FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 sakura \
-    && install -d -o sakura /dados
+# Sem terminal nem gerenciador de pacotes: só o necessário para rodar o programa.
+FROM gcr.io/distroless/cc-debian13:nonroot
 COPY --from=build /usr/local/bin/sakura-nene /usr/local/bin/sakura-nene
-USER sakura
+# O mesmo número de usuário de antes, para um banco já criado continuar gravável.
+COPY --from=build --chown=10001:10001 /dados /dados
+USER 10001:10001
 # O bot lê config/config.toml e grava o banco a partir da pasta atual.
 WORKDIR /dados
-CMD ["sakura-nene"]
+ENTRYPOINT []
+CMD ["/usr/local/bin/sakura-nene"]
