@@ -46,7 +46,7 @@ pub struct Announcements {
 }
 
 impl Announcements {
-    pub fn new_item(repo: &Repo) -> Announcements {
+    pub fn new(repo: &Repo) -> Announcements {
         Announcements {
             pool: repo.pool().clone(),
         }

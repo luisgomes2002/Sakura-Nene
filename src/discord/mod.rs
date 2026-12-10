@@ -5,6 +5,7 @@ pub mod ids;
 pub mod meeting;
 pub mod messages;
 pub mod messenger;
+pub mod routine;
 pub mod texts;
 
 #[cfg(test)]

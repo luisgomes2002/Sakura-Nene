@@ -1,90 +1,19 @@
 //! Interações de verdade contra um Discord falso que só anota o que recebeu.
 
-use std::sync::{Arc, Mutex};
+mod common;
 
-use poise::serenity_prelude::{ApplicationId, Http, HttpBuilder, Interaction, Permissions};
+use common::{button, click, client, config, data};
+
+use poise::serenity_prelude::{Interaction, Permissions};
 use sakura_nene::announcement::domain::{Audience, Recipient};
 use sakura_nene::announcement::input::Input;
 use sakura_nene::announcement::repo::{Announcements, NewAnnouncement};
-use sakura_nene::config::Config;
 use sakura_nene::discord::{events, BotData};
 use sakura_nene::meeting::domain::State;
 use sakura_nene::meeting::input as meeting_input;
 use sakura_nene::meeting::repo::{Meetings, NewMeeting};
 use sakura_nene::request::repo::Repo;
 use serde_json::{json, Value};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
-
-type Received = Arc<Mutex<Vec<(String, Value)>>>;
-
-/// Aceita uma resposta inicial por interação, como o Discord.
-async fn fake_discord() -> (String, Received) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let received: Received = Arc::default();
-    let copy = received.clone();
-    tokio::spawn(async move {
-        loop {
-            let (mut connection, _) = listener.accept().await.unwrap();
-            let received = copy.clone();
-            tokio::spawn(async move {
-                let mut read_flag = Vec::new();
-                loop {
-                    let mut chunk = [0u8; 4096];
-                    let n = connection.read(&mut chunk).await.unwrap_or(0);
-                    read_flag.extend_from_slice(&chunk[..n]);
-                    let text = String::from_utf8_lossy(&read_flag).into_owned();
-                    let Some((header, body)) = text.split_once("\r\n\r\n") else {
-                        if n == 0 {
-                            return;
-                        }
-                        continue;
-                    };
-                    let length = header
-                        .lines()
-                        .find_map(|l| {
-                            l.to_lowercase()
-                                .strip_prefix("content-length:")
-                                .and_then(|v| v.trim().parse::<usize>().ok())
-                        })
-                        .unwrap_or(0);
-                    if body.len() < length && n > 0 {
-                        continue;
-                    }
-                    let path = header.split_whitespace().nth(1).unwrap_or("").to_owned();
-                    let value = serde_json::from_str(body).unwrap_or(Value::Null);
-                    let repeated = {
-                        let mut received = received.lock().unwrap();
-                        let repeated =
-                            path.ends_with("/callback") && received.iter().any(|(c, _)| c == &path);
-                        received.push((path, value));
-                        repeated
-                    };
-                    let status = if repeated {
-                        "400 Bad Request"
-                    } else {
-                        "204 No Content"
-                    };
-                    let reply = format!(
-                        "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
-                    );
-                    let _ = connection.write_all(reply.as_bytes()).await;
-                    return;
-                }
-            });
-        }
-    });
-    (address, received)
-}
-
-fn config() -> Config {
-    Config::parse(
-        "servidor_id = 100\nbanco = \"x.db\"\ncanal_avisos_id = 900\n[[areas]]\nchave = \"rh\"\nnome = \"RH\"\n\
-         cargo_id = 10\ncanal_id = 200\n",
-    )
-    .unwrap()
-}
 
 fn decline_submission() -> Interaction {
     serde_json::from_value(json!({
@@ -103,55 +32,6 @@ fn decline_submission() -> Interaction {
         }
     }))
     .unwrap()
-}
-
-async fn client() -> (Arc<Http>, Received) {
-    let (address, received) = fake_discord().await;
-    let http = Arc::new(
-        HttpBuilder::new("token-de-teste")
-            .application_id(ApplicationId::new(1))
-            .proxy(address)
-            .ratelimiter_disabled(true)
-            .build(),
-    );
-    (http, received)
-}
-
-async fn data() -> (tempfile::TempDir, BotData) {
-    let folder = tempfile::tempdir().unwrap();
-    let file = folder.path().join("teste.db");
-    let repo = Repo::open(file.to_str().unwrap()).await.unwrap();
-    let data = BotData {
-        config: config(),
-        repo,
-    };
-    (folder, data)
-}
-
-/// Clique num botão ou escolha num menu, vindo do canal 200.
-fn click(server: &str, role: &str, message: &str, data: Value) -> Interaction {
-    let user = json!({"id": "2", "username": "bia", "discriminator": "0", "avatar": null});
-    serde_json::from_value(json!({
-        "id": "900", "application_id": "1", "type": 3, "token": "tok", "version": 1,
-        "guild_id": server, "channel_id": "200", "locale": "pt-BR", "entitlements": [],
-        "attachment_size_limit": 10000000, "chat_input_application_command": null,
-        "member": {
-            "user": user, "roles": [role], "joined_at": "2026-01-01T00:00:00Z",
-            "deaf": false, "mute": false, "flags": 0, "permissions": "0"
-        },
-        "message": {
-            "id": message, "channel_id": "200", "author": user, "content": "",
-            "timestamp": "2026-01-01T00:00:00Z", "edited_timestamp": null, "tts": false,
-            "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [],
-            "embeds": [], "pinned": false, "type": 0
-        },
-        "data": data
-    }))
-    .unwrap()
-}
-
-fn button(custom_id: &str) -> Value {
-    json!({"custom_id": custom_id, "component_type": 2})
 }
 
 #[tokio::test]
@@ -197,7 +77,7 @@ async fn cancelling_again_removes_buttons() {
 
 /// Um comunicado para `rh`, com o cartão na mensagem 300 e a pessoa 2 como destinatária.
 async fn with_announcement(data: &BotData) -> Announcements {
-    let repo = Announcements::new_item(&data.repo);
+    let repo = Announcements::new(&data.repo);
     let new_item = NewAnnouncement {
         server_id: 100,
         audience: Audience::Areas(vec!["rh".into()]),
@@ -388,14 +268,7 @@ async fn error_after_a_form_still_answers_the_person() {
         .await
         .unwrap();
 
-    let (address, received) = fake_discord().await;
-    let http = Arc::new(
-        HttpBuilder::new("token-de-teste")
-            .application_id(ApplicationId::new(1))
-            .proxy(address)
-            .ratelimiter_disabled(true)
-            .build(),
-    );
+    let (http, received) = client().await;
     let data = BotData {
         config: config(),
         repo,

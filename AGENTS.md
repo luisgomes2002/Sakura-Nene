@@ -41,6 +41,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+- Os mesmos três rodam no GitHub Actions (`.github/workflows/ci.yml`) em cada PR e na `main`, com a versão do Rust lida do `Dockerfile`. PR com CI vermelho não é mesclado.
 - Testes de qualquer tipo rodam localmente. Se precisarem de um serviço, use um container descartável, nunca um banco real.
 - O que só dá para verificar num servidor Discord de verdade vira **teste manual pendente**, listado no PR para um humano rodar antes do merge.
 

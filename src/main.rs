@@ -1,20 +1,13 @@
-use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use poise::serenity_prelude as serenity;
-use sakura_nene::announcement::repo::Announcements;
-use sakura_nene::announcement::service::republish_pending as republish_announcements;
 use sakura_nene::config::Config;
 use sakura_nene::discord::messenger::Discord;
+use sakura_nene::discord::routine::Routine;
 use sakura_nene::discord::{announcement, commands, events, meeting, texts, BotData, BotError};
-use sakura_nene::meeting::repo::Meetings;
-use sakura_nene::meeting::service::{
-    republish_pending as republish_meetings, send_reminders as send_meeting_reminders,
-};
 use sakura_nene::request::repo::Repo;
-use sakura_nene::request::service::{republish_pending, send_reminders, Memory};
 
 #[tokio::main]
 async fn main() -> Result<(), BotError> {
@@ -52,7 +45,11 @@ async fn main() -> Result<(), BotError> {
                     http: ctx.http.clone(),
                     config: data.config.clone(),
                 };
-                tokio::spawn(routine(data.repo.clone(), discord, started_at));
+                tokio::spawn(run_routine(Routine::new(
+                    data.repo.clone(),
+                    discord,
+                    started_at,
+                )));
                 tracing::info!(bot = %ready.user.name, "no ar");
                 Ok(data)
             })
@@ -67,43 +64,11 @@ async fn main() -> Result<(), BotError> {
     Ok(())
 }
 
-/// Ao iniciar e a cada minuto: cartões que faltaram e lembretes vencidos.
-async fn routine(repo: Repo, discord: Discord, started_at: DateTime<Utc>) {
+async fn run_routine(mut routine: Routine) {
     let mut clock = tokio::time::interval(Duration::from_secs(60));
-    let mut memory = Memory::default();
-    let announcements = Announcements::new_item(&repo);
-    let mut published_cards = HashMap::new();
-    let meetings = Meetings::new(&repo);
-    let mut published_meetings = HashMap::new();
-    let mut reminded_guests = HashSet::new();
     loop {
         clock.tick().await;
-        if let Err(error) = republish_pending(&repo, &discord, started_at, &mut memory).await {
-            tracing::error!(%error, "não li os pedidos sem cartão");
-        }
-        if let Err(error) = send_reminders(&repo, &discord, Utc::now(), &mut memory).await {
-            tracing::error!(%error, "não li os lembretes");
-        }
-        let republishing =
-            republish_announcements(&announcements, &discord, started_at, &mut published_cards);
-        if let Err(error) = republishing.await {
-            tracing::error!(%error, "não li os comunicados sem cartão");
-        }
-        let reminding =
-            send_meeting_reminders(&meetings, &discord, Utc::now(), &mut reminded_guests);
-        if let Err(error) = reminding.await {
-            tracing::error!(%error, "não li os lembretes de reunião");
-        }
-        let republishing = republish_meetings(
-            &meetings,
-            &discord,
-            started_at,
-            Utc::now(),
-            &mut published_meetings,
-        );
-        if let Err(error) = republishing.await {
-            tracing::error!(%error, "não li as reuniões sem cartão");
-        }
+        routine.tick(Utc::now()).await;
     }
 }
 

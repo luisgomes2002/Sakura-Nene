@@ -65,7 +65,7 @@ async fn list(ctx: CommandContext<'_>) -> Result<(), BotError> {
         return Ok(());
     }
     let result = service::list(
-        &Announcements::new_item(&data.repo),
+        &Announcements::new(&data.repo),
         &data.config.areas,
         &roles(app.interaction.member.as_deref()),
         data.config.server_id,
