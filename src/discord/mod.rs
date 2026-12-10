@@ -1,20 +1,21 @@
-pub mod comandos;
-pub mod eventos;
+pub mod announcement;
+pub mod commands;
+pub mod events;
 pub mod ids;
-pub mod mensageiro;
-pub mod mensagens;
-pub mod textos;
+pub mod messages;
+pub mod messenger;
+pub mod texts;
 
 #[cfg(test)]
-mod testes_mensagens;
+mod message_tests;
 
 use crate::config::Config;
-use crate::pedido::repo::Repo;
+use crate::request::repo::Repo;
 
-pub type Erro = Box<dyn std::error::Error + Send + Sync>;
+pub type BotError = Box<dyn std::error::Error + Send + Sync>;
 
 /// O que comandos e eventos enxergam.
-pub struct Dados {
+pub struct BotData {
     pub config: Config,
     pub repo: Repo,
 }

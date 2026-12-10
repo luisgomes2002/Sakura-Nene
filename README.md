@@ -1,6 +1,6 @@
 # Sakura Nene
 
-Bot de Discord da equipe do Murasaki Languages, para pedidos entre áreas, avisos e lembretes.
+Bot de Discord da equipe do Murasaki Languages, para pedidos entre áreas, comunicados e lembretes.
 
 **Não coloque senhas, acessos ou dados pessoais no bot.** Isso é passado por outros meios.
 
@@ -10,8 +10,12 @@ Bot de Discord da equipe do Murasaki Languages, para pedidos entre áreas, aviso
 | --- | --- |
 | `/request new` | Abre um pedido para uma área, com título, descrição e prazo opcional |
 | `/request list` | Mostra os pedidos em aberto que você abriu ou pegou |
+| `/announcement new` | Envia um comunicado para todos ou para algumas áreas |
+| `/announcement list` | Mostra os comunicados ativos que você enviou |
 
 O pedido aparece no canal da área, com os botões **Peguei** e **Recusar**, depois **Feito** e **Soltar**. Quem pediu recebe as mudanças por mensagem direta e pode **Cancelar**. Com prazo, o bot lembra às 09:00 da véspera (horário de São Paulo).
+
+O comunicado para todos sai no canal de avisos; para áreas, no canal de cada uma. Cada pessoa clica em **Li**, e o cartão mostra quantas leram. Em **Quem falta**, quem enviou (ou um administrador) vê os nomes, pode **Cobrar** por mensagem direta (uma vez a cada 24 horas) ou **Cancelar**. Cada pessoa envia até 5 comunicados a cada 24 horas.
 
 ## Como rodar
 
@@ -23,7 +27,7 @@ O bot roda em Docker. Precisa só do [Docker Desktop](https://www.docker.com/pro
 2. Em **Bot**, gere o token em **Reset Token**. Ele é uma senha: não envie a ninguém.
 3. Em **Installation** (ou **OAuth2 → URL Generator**), marque os escopos `bot` e `applications.commands` e use o link para convidar o bot ao servidor.
 
-Não é preciso ativar nenhuma *Privileged Gateway Intent*.
+Em **Bot → Privileged Gateway Intents**, ligue o **Server Members Intent**. É por ele que o bot sabe quem deve ler um comunicado. Sem ele o bot conecta, mas o envio de comunicados falha.
 
 ### 2. Preparar o servidor
 
@@ -33,7 +37,9 @@ Para cada área (Técnicos, RH, Financeiro, Marketing, Suporte, Conteúdo):
 2. Crie um canal privado visível para esse cargo.
 3. Adicione o bot ao canal com: **Ver canal**, **Enviar mensagens**, **Inserir links** e **Ler histórico de mensagens**.
 
-Quem não tiver o cargo de pelo menos uma área não consegue usar `/request`.
+No canal de avisos, que toda a equipe precisa enxergar, dê ao bot as mesmas quatro permissões.
+
+Quem não tiver o cargo de pelo menos uma área não consegue usar `/request` nem `/announcement`.
 
 ### 3. Configurar
 
@@ -43,7 +49,7 @@ Crie o arquivo `.env`:
 BOT_TOKEN=cole-o-token-aqui
 ```
 
-Copie `config.example.toml` para `config/config.toml` e troque os números pelos ids do seu servidor, cargos e canais. Para copiar ids, ative **Configurações → Avançado → Modo de desenvolvedor**.
+Copie `config.example.toml` para `config/config.toml` e troque os números pelos ids do seu servidor, cargos e canais, incluindo o `canal_avisos_id`. Quem já tinha um `config.toml` precisa acrescentar essa linha antes das `[[areas]]`, senão o bot não sobe. Para copiar ids, ative **Configurações → Avançado → Modo de desenvolvedor**.
 
 `.env`, `config/config.toml` e o banco ficam fora do Git.
 
@@ -87,4 +93,4 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Os testes não precisam de Discord nem de token. As regras do projeto estão no [AGENTS.md](AGENTS.md); a especificação do `/request`, em [docs/specs](docs/specs).
+Os testes não precisam de Discord nem de token. As regras do projeto estão no [AGENTS.md](AGENTS.md); as especificações do `/request` e do `/announcement`, em [docs/specs](docs/specs).
