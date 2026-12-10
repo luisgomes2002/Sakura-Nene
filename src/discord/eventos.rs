@@ -11,6 +11,7 @@ use poise::serenity_prelude::{
 use poise::CreateReply;
 
 use super::comandos::cargos;
+use super::comunicado;
 use super::ids::Id;
 use super::mensageiro::Discord;
 use super::{mensagens, textos, Dados, Erro};
@@ -19,7 +20,7 @@ use crate::pedido::entrada::{self, ler_entrada, ler_motivo};
 use crate::pedido::repo::NovoPedido;
 use crate::pedido::servico::{self, ErroAcao, ErroCriar, ErroListar, Mensageiro};
 
-const OUTRO_SERVIDOR: &str = "Não atendo este servidor.";
+pub(super) const OUTRO_SERVIDOR: &str = "Não atendo este servidor.";
 
 pub async fn tratar(ctx: &Context, evento: &FullEvent, dados: &Dados) -> Result<(), Erro> {
     let FullEvent::InteractionCreate { interaction } = evento else {
@@ -85,6 +86,9 @@ async fn tratar_clique(
     dados: &Dados,
     clique: &ComponentInteraction,
 ) -> Result<(), Erro> {
+    if let Some(id) = comunicado::ids::Id::ler(&clique.data.custom_id) {
+        return comunicado::eventos::tratar_clique(http, dados, clique, id).await;
+    }
     let Some(id) = Id::ler(&clique.data.custom_id) else {
         return Ok(());
     };
@@ -345,7 +349,7 @@ async fn cancelar_na_lista(
 }
 
 /// Primeira resposta de um clique que não vai adiante.
-async fn recusar_clique(
+pub(super) async fn recusar_clique(
     http: &Arc<Http>,
     clique: &ComponentInteraction,
     texto: &str,
@@ -360,7 +364,7 @@ async fn recusar_clique(
 }
 
 /// Resposta depois de um clique já reconhecido.
-async fn responder_clique(
+pub(super) async fn responder_clique(
     http: &Arc<Http>,
     clique: &ComponentInteraction,
     texto: impl Into<String>,
@@ -372,7 +376,7 @@ async fn responder_clique(
     Ok(())
 }
 
-fn valor<'a>(formulario: &'a ModalInteraction, campo: &str) -> &'a str {
+pub(super) fn valor<'a>(formulario: &'a ModalInteraction, campo: &str) -> &'a str {
     formulario
         .data
         .components
@@ -392,13 +396,14 @@ async fn tratar_formulario(
     dados: &Dados,
     formulario: &ModalInteraction,
 ) -> Result<(), Erro> {
+    if let Some(id) = comunicado::ids::Id::ler(&formulario.data.custom_id) {
+        adiar(http, formulario).await?;
+        return comunicado::eventos::tratar_formulario(http, dados, formulario, id).await;
+    }
     let Some(id) = Id::ler(&formulario.data.custom_id) else {
         return Ok(());
     };
-    let adiar = CreateInteractionResponseMessage::new().ephemeral(true);
-    formulario
-        .create_response(http, CreateInteractionResponse::Defer(adiar))
-        .await?;
+    adiar(http, formulario).await?;
     let servidor = formulario.guild_id.map(|g| g.get() as i64);
     let resposta = if servidor != Some(dados.config.servidor_id) {
         CreateReply::default().content(OUTRO_SERVIDOR)
@@ -413,6 +418,14 @@ async fn tratar_formulario(
         .ephemeral(true)
         .to_slash_followup_response(CreateInteractionResponseFollowup::new());
     formulario.create_followup(http, seguimento).await?;
+    Ok(())
+}
+
+async fn adiar(http: &Arc<Http>, formulario: &ModalInteraction) -> Result<(), Erro> {
+    let so_dela = CreateInteractionResponseMessage::new().ephemeral(true);
+    formulario
+        .create_response(http, CreateInteractionResponse::Defer(so_dela))
+        .await?;
     Ok(())
 }
 

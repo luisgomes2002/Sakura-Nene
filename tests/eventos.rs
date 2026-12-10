@@ -2,7 +2,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use poise::serenity_prelude::{ApplicationId, HttpBuilder, Interaction};
+use poise::serenity_prelude::{ApplicationId, Http, HttpBuilder, Interaction};
+use sakura_nene::comunicado::dominio::{Destinatario, Destino};
+use sakura_nene::comunicado::entrada::Entrada;
+use sakura_nene::comunicado::repo::{Comunicados, Novo};
 use sakura_nene::config::Config;
 use sakura_nene::discord::{eventos, Dados};
 use sakura_nene::pedido::repo::Repo;
@@ -97,6 +100,138 @@ fn envio_da_recusa() -> Interaction {
         }
     }))
     .unwrap()
+}
+
+async fn cliente() -> (Arc<Http>, Pedidos) {
+    let (endereco, recebidos) = discord_falso().await;
+    let http = Arc::new(
+        HttpBuilder::new("token-de-teste")
+            .application_id(ApplicationId::new(1))
+            .proxy(endereco)
+            .ratelimiter_disabled(true)
+            .build(),
+    );
+    (http, recebidos)
+}
+
+async fn dados() -> (tempfile::TempDir, Dados) {
+    let pasta = tempfile::tempdir().unwrap();
+    let arquivo = pasta.path().join("teste.db");
+    let repo = Repo::abrir(arquivo.to_str().unwrap()).await.unwrap();
+    let dados = Dados {
+        config: config(),
+        repo,
+    };
+    (pasta, dados)
+}
+
+/// Clique num botão ou escolha num menu, vindo do canal 200.
+fn clique(servidor: &str, cargo: &str, mensagem: &str, data: Value) -> Interaction {
+    let usuario = json!({"id": "2", "username": "bia", "discriminator": "0", "avatar": null});
+    serde_json::from_value(json!({
+        "id": "900", "application_id": "1", "type": 3, "token": "tok", "version": 1,
+        "guild_id": servidor, "channel_id": "200", "locale": "pt-BR", "entitlements": [],
+        "attachment_size_limit": 10000000, "chat_input_application_command": null,
+        "member": {
+            "user": usuario, "roles": [cargo], "joined_at": "2026-01-01T00:00:00Z",
+            "deaf": false, "mute": false, "flags": 0, "permissions": "0"
+        },
+        "message": {
+            "id": mensagem, "channel_id": "200", "author": usuario, "content": "",
+            "timestamp": "2026-01-01T00:00:00Z", "edited_timestamp": null, "tts": false,
+            "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [],
+            "embeds": [], "pinned": false, "type": 0
+        },
+        "data": data
+    }))
+    .unwrap()
+}
+
+fn botao(custom_id: &str) -> Value {
+    json!({"custom_id": custom_id, "component_type": 2})
+}
+
+#[tokio::test]
+async fn quem_nao_e_da_equipe_nao_abre_o_formulario() {
+    let (_pasta, dados) = dados().await;
+    let (http, recebidos) = cliente().await;
+    let menu = json!({"custom_id": "comunicado:destino", "component_type": 3, "values": ["*"]});
+
+    let _ = eventos::tratar_interacao(&http, &clique("100", "99", "1", menu.clone()), &dados).await;
+    let (_, corpo) = recebidos.lock().unwrap().last().unwrap().clone();
+    assert_eq!(corpo["type"], 4, "mensagem, não formulário: {corpo}");
+    assert!(corpo["data"]["content"]
+        .as_str()
+        .unwrap()
+        .contains("Só a equipe"));
+
+    recebidos.lock().unwrap().clear();
+    let _ = eventos::tratar_interacao(&http, &clique("100", "10", "1", menu), &dados).await;
+    let (_, corpo) = recebidos.lock().unwrap().last().unwrap().clone();
+    assert_eq!(corpo["type"], 9, "formulário: {corpo}");
+    assert_eq!(corpo["data"]["custom_id"], "comunicado:form:*");
+}
+
+/// Um comunicado para `rh`, com o cartão na mensagem 300 e a pessoa 2 como destinatária.
+async fn com_comunicado(dados: &Dados) -> Comunicados {
+    let repo = Comunicados::novo(&dados.repo);
+    let novo = Novo {
+        servidor_id: 100,
+        destino: Destino::Areas(vec!["rh".into()]),
+        autor_id: 1,
+        entrada: Entrada {
+            titulo: "t".into(),
+            texto: "x".into(),
+        },
+        canais: vec![200],
+        destinatarios: vec![Destinatario {
+            usuario_id: 2,
+            canal_id: 200,
+        }],
+        criado_em: chrono::Utc::now(),
+    };
+    repo.inserir(&novo).await.unwrap().unwrap();
+    repo.gravar_cartao(1, 200, 300).await.unwrap();
+    repo
+}
+
+#[tokio::test]
+async fn li_de_outro_servidor_e_recusado() {
+    let (_pasta, dados) = dados().await;
+    let (http, recebidos) = cliente().await;
+    let repo = com_comunicado(&dados).await;
+
+    let li = clique("555", "10", "300", botao("comunicado:li:1"));
+    let _ = eventos::tratar_interacao(&http, &li, &dados).await;
+
+    assert_eq!(repo.buscar(1).await.unwrap().unwrap().lidos, 0);
+    let (_, corpo) = recebidos.lock().unwrap().last().unwrap().clone();
+    assert!(corpo["data"]["content"]
+        .as_str()
+        .unwrap()
+        .contains("Não atendo"));
+}
+
+#[tokio::test]
+async fn li_em_cartao_repetido_redesenha_o_clicado() {
+    let (_pasta, dados) = dados().await;
+    let (http, recebidos) = cliente().await;
+    let repo = com_comunicado(&dados).await;
+
+    let li = clique("100", "10", "301", botao("comunicado:li:1"));
+    let _ = eventos::tratar_interacao(&http, &li, &dados).await;
+
+    assert_eq!(repo.buscar(1).await.unwrap().unwrap().lidos, 1);
+    let caminhos: Vec<String> = recebidos
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(caminho, _)| caminho.clone())
+        .collect();
+    for mensagem in ["300", "301"] {
+        let fim = format!("/channels/200/messages/{mensagem}");
+        assert!(caminhos.iter().any(|c| c.ends_with(&fim)), "{caminhos:?}");
+    }
 }
 
 #[tokio::test]

@@ -1,11 +1,14 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use poise::serenity_prelude as serenity;
+use sakura_nene::comunicado::repo::Comunicados;
+use sakura_nene::comunicado::servico::republicar_pendentes as republicar_comunicados;
 use sakura_nene::config::Config;
 use sakura_nene::discord::mensageiro::Discord;
-use sakura_nene::discord::{comandos, eventos, textos, Dados, Erro};
+use sakura_nene::discord::{comandos, comunicado, eventos, textos, Dados, Erro};
 use sakura_nene::pedido::repo::Repo;
 use sakura_nene::pedido::servico::{enviar_lembretes, republicar_pendentes, Memoria};
 
@@ -21,7 +24,10 @@ async fn main() -> Result<(), Erro> {
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
-            commands: vec![comandos::comando_pedido()],
+            commands: vec![
+                comandos::comando_pedido(),
+                comunicado::comandos::comando_comunicado(),
+            ],
             event_handler: |framework, evento| {
                 Box::pin(eventos::tratar(
                     framework.serenity_context,
@@ -60,6 +66,8 @@ async fn main() -> Result<(), Erro> {
 async fn rotina(repo: Repo, discord: Discord, inicio: DateTime<Utc>) {
     let mut relogio = tokio::time::interval(Duration::from_secs(60));
     let mut memoria = Memoria::default();
+    let comunicados = Comunicados::novo(&repo);
+    let mut cartoes_publicados = HashMap::new();
     loop {
         relogio.tick().await;
         if let Err(erro) = republicar_pendentes(&repo, &discord, inicio, &mut memoria).await {
@@ -67,6 +75,11 @@ async fn rotina(repo: Repo, discord: Discord, inicio: DateTime<Utc>) {
         }
         if let Err(erro) = enviar_lembretes(&repo, &discord, Utc::now(), &mut memoria).await {
             tracing::error!(%erro, "não li os lembretes");
+        }
+        let republicacao =
+            republicar_comunicados(&comunicados, &discord, inicio, &mut cartoes_publicados);
+        if let Err(erro) = republicacao.await {
+            tracing::error!(%erro, "não li os comunicados sem cartão");
         }
     }
 }
