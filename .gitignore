@@ -5,3 +5,4 @@ target/
 .sakura/
 .claude/settings.local.json
 .sagyou-mcp*
+config.toml
