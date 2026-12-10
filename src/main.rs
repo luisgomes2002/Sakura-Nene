@@ -1,7 +1,12 @@
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
 use poise::serenity_prelude as serenity;
 use sakura_nene::config::Config;
+use sakura_nene::discord::mensageiro::Discord;
 use sakura_nene::discord::{comandos, eventos, Dados, Erro};
 use sakura_nene::pedido::repo::Repo;
+use sakura_nene::pedido::servico::{enviar_lembretes, republicar_pendentes};
 
 #[tokio::main]
 async fn main() -> Result<(), Erro> {
@@ -11,6 +16,7 @@ async fn main() -> Result<(), Erro> {
     let token = std::env::var("BOT_TOKEN").map_err(|_| "defina BOT_TOKEN no .env")?;
     let repo = Repo::abrir(&config.banco).await?;
     let dados = Dados { config, repo };
+    let inicio = Utc::now();
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
@@ -25,11 +31,16 @@ async fn main() -> Result<(), Erro> {
             on_error: |erro| Box::pin(registrar_erro(erro)),
             ..Default::default()
         })
-        .setup(|ctx, ready, framework| {
+        .setup(move |ctx, ready, framework| {
             Box::pin(async move {
                 let servidor = serenity::GuildId::new(dados.config.servidor_id as u64);
                 poise::builtins::register_in_guild(ctx, &framework.options().commands, servidor)
                     .await?;
+                let discord = Discord {
+                    http: ctx.http.clone(),
+                    config: dados.config.clone(),
+                };
+                tokio::spawn(rotina(dados.repo.clone(), discord, inicio));
                 tracing::info!(bot = %ready.user.name, "no ar");
                 Ok(dados)
             })
@@ -42,6 +53,20 @@ async fn main() -> Result<(), Erro> {
         .start()
         .await?;
     Ok(())
+}
+
+/// Ao iniciar e a cada minuto: cartões que faltaram e lembretes vencidos.
+async fn rotina(repo: Repo, discord: Discord, inicio: DateTime<Utc>) {
+    let mut relogio = tokio::time::interval(Duration::from_secs(60));
+    loop {
+        relogio.tick().await;
+        if let Err(erro) = republicar_pendentes(&repo, &discord, inicio).await {
+            tracing::error!(%erro, "não li os pedidos sem cartão");
+        }
+        if let Err(erro) = enviar_lembretes(&repo, &discord, Utc::now()).await {
+            tracing::error!(%erro, "não li os lembretes");
+        }
+    }
 }
 
 /// O padrão do poise mostra o erro à pessoa, o que pode expor detalhes internos.

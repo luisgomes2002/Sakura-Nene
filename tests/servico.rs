@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sakura_nene::config::Area;
 use sakura_nene::pedido::dominio::{Acao, Ator, Aviso, Estado, Negado, Pedido};
 use sakura_nene::pedido::entrada::Entrada;
@@ -18,6 +18,8 @@ enum Envio {
     Publicou(i64),
     Cartao(i64, Estado),
     Aviso(i64, Aviso),
+    LembrouPessoa(i64),
+    LembrouCanal(Alvo),
 }
 
 #[derive(Default)]
@@ -53,11 +55,11 @@ impl Mensageiro for Falso {
     async fn avisar(&self, usuario: i64, aviso: Aviso, _: &Pedido) -> Result<(), Falha> {
         self.registrar(self.falha_dm, Envio::Aviso(usuario, aviso))
     }
-    async fn lembrar_pessoa(&self, _: i64, _: &Pedido) -> Result<(), Falha> {
-        Ok(())
+    async fn lembrar_pessoa(&self, usuario: i64, _: &Pedido) -> Result<(), Falha> {
+        self.registrar(self.falha_dm, Envio::LembrouPessoa(usuario))
     }
-    async fn lembrar_canal(&self, _: Alvo, _: &Pedido) -> Result<(), Falha> {
-        Ok(())
+    async fn lembrar_canal(&self, alvo: Alvo, _: &Pedido) -> Result<(), Falha> {
+        self.registrar(self.falha_publicar, Envio::LembrouCanal(alvo))
     }
 }
 
@@ -377,4 +379,148 @@ async fn cada_mudanca_envia_os_avisos_certos() {
             vec![Envio::Cartao(pedido.id, para), Envio::Aviso(ANA, aviso)]
         );
     }
+}
+
+fn com_lembrete() -> NovoPedido {
+    let mut pedido = novo();
+    pedido.entrada.prazo = NaiveDate::from_ymd_opt(2026, 12, 20);
+    pedido.lembrar_em = Some(agora() + Duration::hours(1));
+    pedido
+}
+
+async fn criado_com_lembrete(repo: &Repo) -> Pedido {
+    let falso = Falso::default();
+    let (pedido, _) = criar(repo, &falso, &areas(), &[CARGO_RH], com_lembrete())
+        .await
+        .unwrap();
+    pedido
+}
+
+fn na_hora() -> DateTime<Utc> {
+    agora() + Duration::hours(2)
+}
+
+async fn lembretes(repo: &Repo, falso: &Falso, quando: DateTime<Utc>) -> Vec<Envio> {
+    enviar_lembretes(repo, falso, quando).await.unwrap();
+    falso.envios()
+}
+
+#[tokio::test]
+async fn republica_pedido_sem_cartao() {
+    let (_pasta, repo) = banco().await;
+    // Uma queda depois de gravar e antes de publicar.
+    let pendente = repo.inserir(&novo()).await.unwrap().unwrap();
+    let falso = Falso::default();
+    republicar_pendentes(&repo, &falso, agora() + Duration::seconds(1))
+        .await
+        .unwrap();
+    assert_eq!(falso.envios(), vec![Envio::Publicou(pendente.id)]);
+    let gravado = repo.buscar(pendente.id).await.unwrap().unwrap();
+    assert_eq!(gravado.mensagem_id, Some(500 + pendente.id));
+    republicar_pendentes(&repo, &falso, agora() + Duration::seconds(1))
+        .await
+        .unwrap();
+    assert!(falso.envios().is_empty());
+}
+
+#[tokio::test]
+async fn falha_ao_republicar_mantem_o_pedido() {
+    let (_pasta, repo) = banco().await;
+    let pendente = repo.inserir(&novo()).await.unwrap().unwrap();
+    let falso = Falso {
+        falha_publicar: true,
+        ..Default::default()
+    };
+    republicar_pendentes(&repo, &falso, agora() + Duration::seconds(1))
+        .await
+        .unwrap();
+    assert_eq!(estado(&repo, pendente.id).await, Estado::Aberto);
+}
+
+#[tokio::test]
+async fn aberto_lembra_o_cargo() {
+    let (_pasta, repo) = banco().await;
+    criado_com_lembrete(&repo).await;
+    let falso = Falso::default();
+    assert!(lembretes(&repo, &falso, agora()).await.is_empty());
+    assert_eq!(
+        lembretes(&repo, &falso, na_hora()).await,
+        vec![Envio::LembrouCanal(Alvo::Cargo)]
+    );
+}
+
+#[tokio::test]
+async fn em_andamento_lembra_o_responsavel() {
+    let (_pasta, repo) = banco().await;
+    let pedido = criado_com_lembrete(&repo).await;
+    let falso = Falso::default();
+    acao(&repo, &falso, pedido.id, Acao::Peguei, da_area(BIA))
+        .await
+        .unwrap();
+    falso.envios();
+    assert_eq!(
+        lembretes(&repo, &falso, na_hora()).await,
+        vec![Envio::LembrouPessoa(BIA)]
+    );
+}
+
+#[tokio::test]
+async fn dm_bloqueada_usa_o_canal() {
+    let (_pasta, repo) = banco().await;
+    let pedido = criado_com_lembrete(&repo).await;
+    acao(
+        &repo,
+        &Falso::default(),
+        pedido.id,
+        Acao::Peguei,
+        da_area(BIA),
+    )
+    .await
+    .unwrap();
+    let falso = Falso {
+        falha_dm: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        lembretes(&repo, &falso, na_hora()).await,
+        vec![Envio::LembrouCanal(Alvo::Pessoa(BIA))]
+    );
+}
+
+#[tokio::test]
+async fn lembra_uma_vez_so() {
+    let (_pasta, repo) = banco().await;
+    criado_com_lembrete(&repo).await;
+    let falso = Falso::default();
+    assert_eq!(lembretes(&repo, &falso, na_hora()).await.len(), 1);
+    assert!(lembretes(&repo, &falso, na_hora()).await.is_empty());
+}
+
+#[tokio::test]
+async fn falha_no_envio_tenta_de_novo() {
+    let (_pasta, repo) = banco().await;
+    criado_com_lembrete(&repo).await;
+    let quebrado = Falso {
+        falha_publicar: true,
+        ..Default::default()
+    };
+    assert!(lembretes(&repo, &quebrado, na_hora()).await.is_empty());
+    assert_eq!(
+        lembretes(&repo, &Falso::default(), na_hora()).await.len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn envia_atrasado_se_o_prazo_nao_passou() {
+    let (_pasta, repo) = banco().await;
+    criado_com_lembrete(&repo).await;
+    let falso = Falso::default();
+    // Bot desligado por dias: no dia do prazo ainda envia.
+    let no_prazo = "2026-12-20T20:00:00Z".parse().unwrap();
+    assert_eq!(lembretes(&repo, &falso, no_prazo).await.len(), 1);
+
+    criado_com_lembrete(&repo).await;
+    let depois = "2026-12-21T12:00:00Z".parse().unwrap();
+    assert!(lembretes(&repo, &falso, depois).await.is_empty());
 }

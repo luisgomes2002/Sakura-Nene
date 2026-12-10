@@ -197,3 +197,47 @@ pub async fn listar(
         .await
         .map_err(ErroListar::Banco)
 }
+
+/// Publica os cartões que uma queda deixou para trás. Nunca remove o pedido.
+pub async fn republicar_pendentes<M: Mensageiro>(
+    repo: &Repo,
+    mensageiro: &M,
+    criados_antes: DateTime<Utc>,
+) -> sqlx::Result<()> {
+    for pedido in repo.sem_cartao(criados_antes).await? {
+        match mensageiro.publicar(&pedido).await {
+            Ok(mensagem_id) => repo.gravar_cartao(pedido.id, mensagem_id).await?,
+            Err(Falha(erro)) => warn!(pedido = pedido.id, %erro, "não republiquei o cartão"),
+        }
+    }
+    Ok(())
+}
+
+/// Marca só depois de enviar: uma queda no meio pode repetir um lembrete, mas não o perde.
+pub async fn enviar_lembretes<M: Mensageiro>(
+    repo: &Repo,
+    mensageiro: &M,
+    agora: DateTime<Utc>,
+) -> sqlx::Result<()> {
+    for pedido in repo.lembretes_vencidos(agora).await? {
+        if lembrar(mensageiro, &pedido).await {
+            repo.marcar_lembrado(pedido.id, agora).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn lembrar<M: Mensageiro>(mensageiro: &M, pedido: &Pedido) -> bool {
+    let Some(responsavel) = pedido.responsavel_id else {
+        let envio = mensageiro.lembrar_canal(Alvo::Cargo, pedido).await;
+        return registrar(pedido.id, "lembrete", envio);
+    };
+    let direto = mensageiro.lembrar_pessoa(responsavel, pedido).await;
+    if registrar(pedido.id, "lembrete direto", direto) {
+        return true;
+    }
+    let no_canal = mensageiro
+        .lembrar_canal(Alvo::Pessoa(responsavel), pedido)
+        .await;
+    registrar(pedido.id, "lembrete no canal", no_canal)
+}
