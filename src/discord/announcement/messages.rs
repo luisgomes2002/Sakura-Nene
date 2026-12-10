@@ -2,40 +2,24 @@
 
 use poise::serenity_prelude::{
     ButtonStyle, CreateActionRow, CreateButton, CreateEmbed, CreateInputText, CreateMessage,
-    CreateModal, CreateSelectMenu, CreateSelectMenuKind, CreateSelectMenuOption, EditMessage,
-    InputTextStyle, RoleId,
+    CreateModal, EditMessage, InputTextStyle, RoleId,
 };
 use poise::CreateReply;
 
 use super::ids::Id;
-use crate::announcement::domain::{Announcement, Audience, State, EVERYONE};
+use crate::announcement::domain::{Announcement, Audience, State};
 use crate::announcement::input::{MAX_TEXT, MAX_TITLE};
 use crate::config::Area;
-use crate::discord::messages::no_mentions;
+use crate::discord::messages::{
+    audience_label, audience_menu as shared_audience_menu, no_mentions,
+};
 
 pub const FIELD_TITLE: &str = "titulo";
 pub const FIELD_TEXT: &str = "texto";
 pub const PEOPLE_PER_PAGE: usize = 20;
 
 pub fn audience_menu(areas: &[Area]) -> CreateReply {
-    let mut choices = vec![CreateSelectMenuOption::new("Todos", EVERYONE)];
-    choices.extend(
-        areas
-            .iter()
-            .map(|area| CreateSelectMenuOption::new(&area.name, &area.key)),
-    );
-    let maximum = choices.len() as u8;
-    let menu = CreateSelectMenu::new(
-        Id::Audience.text(),
-        CreateSelectMenuKind::String { options: choices },
-    )
-    .placeholder("Escolha quem recebe")
-    .min_values(1)
-    .max_values(maximum);
-    CreateReply::default()
-        .content("Para quem é o comunicado?")
-        .components(vec![CreateActionRow::SelectMenu(menu)])
-        .ephemeral(true)
+    shared_audience_menu(Id::Audience.text(), "Para quem é o comunicado?", areas)
 }
 
 pub fn form(audience: &Audience) -> CreateModal {
@@ -123,7 +107,7 @@ pub fn list(items: &[Announcement], areas: &[Area], page: u32, has_next: bool) -
         |embed, c| {
             embed.field(
                 card_title(c),
-                format!("{} · {}", audience_label(c, areas), reads(c)),
+                format!("{} · {}", audience_label(&c.audience, areas), reads(c)),
                 false,
             )
         },
@@ -146,23 +130,6 @@ fn card_title(announcement: &Announcement) -> String {
     format!("#{} · {}", announcement.id, announcement.title)
 }
 
-/// "Todos" ou os nomes das áreas. Área que saiu da configuração aparece pela chave.
-fn audience_label(announcement: &Announcement, areas: &[Area]) -> String {
-    let Audience::Areas(keys) = &announcement.audience else {
-        return "Todos".to_owned();
-    };
-    let names: Vec<&str> = keys
-        .iter()
-        .map(|key| {
-            areas
-                .iter()
-                .find(|area| &area.key == key)
-                .map_or(key.as_str(), |area| area.name.as_str())
-        })
-        .collect();
-    names.join(", ")
-}
-
 fn reads(announcement: &Announcement) -> String {
     format!(
         "{} de {} leram",
@@ -179,7 +146,7 @@ fn card_embed(announcement: &Announcement, areas: &[Area]) -> CreateEmbed {
             format!("<@{}>", announcement.author_id),
             true,
         )
-        .field("Para", audience_label(announcement, areas), true)
+        .field("Para", audience_label(&announcement.audience, areas), true)
         .field("Leituras", reads(announcement), true);
     match announcement.state {
         State::Active => embed,
