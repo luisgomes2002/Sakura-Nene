@@ -1,0 +1,7 @@
+target/
+.env
+*.db
+*.db-*
+.sakura/
+.claude/settings.local.json
+.sagyou-mcp*
