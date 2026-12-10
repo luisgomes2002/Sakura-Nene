@@ -74,7 +74,7 @@ async fn discord_falso() -> (String, Pedidos) {
 
 fn config() -> Config {
     Config::ler(
-        "servidor_id = 100\nbanco = \"x.db\"\n[[areas]]\nchave = \"rh\"\nnome = \"RH\"\n\
+        "servidor_id = 100\nbanco = \"x.db\"\ncanal_avisos_id = 900\n[[areas]]\nchave = \"rh\"\nnome = \"RH\"\n\
          cargo_id = 10\ncanal_id = 200\n",
     )
     .unwrap()

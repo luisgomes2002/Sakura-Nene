@@ -4,8 +4,10 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-/// Limite de sugestões do autocompletar do Discord.
-const MAXIMO_DE_AREAS: usize = 25;
+/// O menu de destino do comunicado tem 25 opções, e uma é "Todos".
+const MAXIMO_DE_AREAS: usize = 24;
+/// O destino vai no `custom_id` do formulário (100 caracteres, menos o prefixo).
+const MAXIMO_DAS_CHAVES: usize = 84;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Area {
@@ -42,6 +44,7 @@ impl Area {
 pub struct Config {
     pub servidor_id: i64,
     pub banco: String,
+    pub canal_avisos_id: i64,
     pub areas: Vec<Area>,
 }
 
@@ -86,6 +89,18 @@ impl Config {
         if self.areas.is_empty() || self.areas.len() > MAXIMO_DE_AREAS {
             return Err(ErroConfig(format!("defina de 1 a {MAXIMO_DE_AREAS} áreas")));
         }
+        if self.canal_avisos_id <= 0 {
+            return Err(ErroConfig(
+                "canal_avisos_id deve ser o id do canal de avisos".into(),
+            ));
+        }
+        let virgulas = self.areas.len() - 1;
+        let das_chaves: usize = self.areas.iter().map(|area| area.chave.len()).sum();
+        if das_chaves + virgulas > MAXIMO_DAS_CHAVES {
+            return Err(ErroConfig(
+                "as chaves das áreas, somadas, são longas demais: encurte-as".into(),
+            ));
+        }
         let mut chaves = HashSet::new();
         for area in &self.areas {
             area.validar()?;
@@ -112,7 +127,10 @@ mod tests {
     }
 
     fn texto(areas: &[String]) -> String {
-        format!("servidor_id = 1\nbanco = \"x.db\"\n{}", areas.concat())
+        format!(
+            "servidor_id = 1\nbanco = \"x.db\"\ncanal_avisos_id = 9\n{}",
+            areas.concat()
+        )
     }
 
     #[test]
@@ -159,11 +177,33 @@ mod tests {
     }
 
     #[test]
-    fn recusa_zero_areas_ou_mais_de_25() {
-        assert!(Config::ler("servidor_id = 1\nbanco = \"x.db\"\nareas = []\n").is_err());
-        let muitas: Vec<String> = (0..26).map(|i| area(&format!("a{i}"), 2, 3)).collect();
+    fn recusa_zero_areas_ou_mais_de_24() {
+        let vazia = "servidor_id = 1\nbanco = \"x.db\"\ncanal_avisos_id = 9\nareas = []\n";
+        assert!(Config::ler(vazia).is_err());
+        let muitas: Vec<String> = (0..25).map(|i| area(&format!("{i}"), 2, 3)).collect();
         assert!(Config::ler(&texto(&muitas)).is_err());
-        assert!(Config::ler(&texto(&muitas[..25])).is_ok());
+        assert!(Config::ler(&texto(&muitas[..24])).is_ok());
+    }
+
+    #[test]
+    fn recusa_chaves_longas_demais_somadas() {
+        // 3 chaves de 27 e 2 vírgulas = 83; a quarta passa de 84.
+        let longas: Vec<String> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|l| area(&l.repeat(27), 2, 3))
+            .collect();
+        assert!(Config::ler(&texto(&longas[..3])).is_ok());
+        assert!(Config::ler(&texto(&longas)).is_err());
+    }
+
+    #[test]
+    fn recusa_sem_canal_de_avisos() {
+        let completo = texto(&[area("rh", 2, 3)]);
+        let sem = completo.replace("canal_avisos_id = 9\n", "");
+        let erro = Config::ler(&sem).unwrap_err().to_string();
+        assert!(erro.contains("canal_avisos_id"), "{erro}");
+        let zero = completo.replace("canal_avisos_id = 9", "canal_avisos_id = 0");
+        assert!(Config::ler(&zero).is_err());
     }
 
     #[test]
