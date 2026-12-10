@@ -8,8 +8,8 @@ Bot de Discord da equipe do Murasaki Languages, para pedidos entre áreas, aviso
 
 | Comando | O que faz |
 | --- | --- |
-| `/pedido novo` | Abre um pedido para uma área, com título, descrição e prazo opcional |
-| `/pedido lista` | Mostra os pedidos em aberto que você abriu ou pegou |
+| `/request new` | Abre um pedido para uma área, com título, descrição e prazo opcional |
+| `/request list` | Mostra os pedidos em aberto que você abriu ou pegou |
 
 O pedido aparece no canal da área, com os botões **Peguei** e **Recusar**, depois **Feito** e **Soltar**. Quem pediu recebe as mudanças por mensagem direta e pode **Cancelar**. Com prazo, o bot lembra às 09:00 da véspera (horário de São Paulo).
 
@@ -33,7 +33,7 @@ Para cada área (Técnicos, RH, Financeiro, Marketing, Suporte, Conteúdo):
 2. Crie um canal privado visível para esse cargo.
 3. Adicione o bot ao canal com: **Ver canal**, **Enviar mensagens**, **Inserir links** e **Ler histórico de mensagens**.
 
-Quem não tiver o cargo de pelo menos uma área não consegue usar `/pedido`.
+Quem não tiver o cargo de pelo menos uma área não consegue usar `/request`.
 
 ### 3. Configurar
 
@@ -87,4 +87,4 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Os testes não precisam de Discord nem de token. As regras do projeto estão no [AGENTS.md](AGENTS.md); a especificação do `/pedido`, em [docs/specs](docs/specs).
+Os testes não precisam de Discord nem de token. As regras do projeto estão no [AGENTS.md](AGENTS.md); a especificação do `/request`, em [docs/specs](docs/specs).

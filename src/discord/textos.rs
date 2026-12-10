@@ -47,7 +47,7 @@ pub fn texto_da_confirmacao(pedido: &Pedido, dm_entregue: bool) -> String {
     } else {
         format!(
             "Pedido #{id} enviado, mas não consegui te mandar mensagem direta. \
-             Acompanhe ou cancele com `/pedido lista`."
+             Acompanhe ou cancele com `/request list`."
         )
     }
 }
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn confirmacao_avisa_quando_a_dm_esta_bloqueada() {
         assert!(texto_da_confirmacao(&pedido(), true).contains("#12"));
-        assert!(!texto_da_confirmacao(&pedido(), true).contains("/pedido lista"));
-        assert!(texto_da_confirmacao(&pedido(), false).contains("/pedido lista"));
+        assert!(!texto_da_confirmacao(&pedido(), true).contains("/request list"));
+        assert!(texto_da_confirmacao(&pedido(), false).contains("/request list"));
     }
 }

@@ -1,4 +1,4 @@
-//! `/pedido novo` e `/pedido lista`.
+//! `/request new` e `/request list`. Os nomes em inglês são só o que a pessoa digita.
 
 use poise::serenity_prelude as serenity;
 use poise::CreateReply;
@@ -28,9 +28,10 @@ fn so_para_voce(texto: impl Into<String>) -> CreateReply {
     CreateReply::default().content(texto).ephemeral(true)
 }
 
-/// Pedidos entre as áreas
+/// Requests between teams
 #[poise::command(
     slash_command,
+    rename = "request",
     guild_only,
     subcommands("novo", "lista"),
     subcommand_required
@@ -39,11 +40,11 @@ async fn pedido(_ctx: Contexto<'_>) -> Result<(), Erro> {
     Ok(())
 }
 
-/// Abre um pedido para uma área
-#[poise::command(slash_command, guild_only)]
+/// Open a request for a team
+#[poise::command(slash_command, rename = "new", guild_only)]
 async fn novo(
     ctx: Contexto<'_>,
-    #[description = "Área que vai atender"]
+    #[description = "Team that will handle it"]
     #[autocomplete = "sugerir_areas"]
     area: String,
 ) -> Result<(), Erro> {
@@ -68,8 +69,8 @@ async fn novo(
     Ok(())
 }
 
-/// Seus pedidos em aberto
-#[poise::command(slash_command, guild_only)]
+/// Your open requests
+#[poise::command(slash_command, rename = "list", guild_only)]
 async fn lista(ctx: Contexto<'_>) -> Result<(), Erro> {
     let poise::Context::Application(app) = ctx else {
         return Ok(());
@@ -111,4 +112,22 @@ async fn sugerir_areas(ctx: Contexto<'_>, digitado: &str) -> serenity::CreateAut
         .map(|area| serenity::AutocompleteChoice::new(area.nome.clone(), area.chave.clone()))
         .collect();
     serenity::CreateAutocompleteResponse::new().set_choices(sugestoes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_comandos_sao_em_ingles() {
+        let comando = comando_pedido();
+        assert_eq!(comando.name, "request");
+        let nomes: Vec<&str> = comando
+            .subcommands
+            .iter()
+            .map(|c| c.name.as_ref())
+            .collect();
+        assert_eq!(nomes, ["new", "list"]);
+        assert_eq!(comando.subcommands[0].parameters[0].name, "area");
+    }
 }
