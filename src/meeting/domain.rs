@@ -7,6 +7,8 @@ use crate::audience::{channels, recipients, Audience, Recipient, TeamMember};
 use crate::config::Area;
 
 pub const UPCOMING_LIMIT: i64 = 10;
+/// Criadas por pessoa nas últimas 24 horas, contando as canceladas.
+pub const DAILY_LIMIT: i64 = 5;
 /// Em segundos.
 pub const REMINDER_LEAD: i64 = 60 * 60;
 

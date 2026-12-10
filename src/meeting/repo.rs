@@ -4,12 +4,14 @@ use chrono::{DateTime, Utc};
 use sqlx::sqlite::{SqlitePool, SqliteRow};
 use sqlx::{QueryBuilder, Row};
 
-use super::domain::{Answer, Meeting, State, REMINDER_LEAD, UPCOMING_LIMIT};
+use super::domain::{Answer, Meeting, State, DAILY_LIMIT, REMINDER_LEAD, UPCOMING_LIMIT};
 use super::input::Input;
 use crate::audience::{Audience, Recipient};
 use crate::request::repo::Repo;
 
 pub const ITEMS_PER_PAGE: i64 = 5;
+/// O limite diário vale para as últimas 24 horas.
+const LIMIT_WINDOW: i64 = 24 * 60 * 60;
 
 /// Uma reunião com quem vai e as contagens. Macro para o SQL continuar literal.
 macro_rules! with_counts {
@@ -69,7 +71,7 @@ impl Meetings {
         }
     }
 
-    /// `None` quando a pessoa já está no limite. Quem marca começa como "vou".
+    /// `None` quando a pessoa já está em um dos limites. Quem marca começa como "vou".
     pub async fn insert(&self, new: &NewMeeting) -> sqlx::Result<Option<Meeting>> {
         let mut transaction = self.pool.begin().await?;
         let id: Option<i64> = sqlx::query_scalar(
@@ -78,6 +80,8 @@ impl Meetings {
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7
              WHERE (SELECT COUNT(*) FROM reunioes
                     WHERE autor_id = ?6 AND estado = 'marcada' AND inicio > ?7) < ?8
+               AND (SELECT COUNT(*) FROM reunioes
+                    WHERE autor_id = ?6 AND criado_em > ?7 - ?9) < ?10
              RETURNING id",
         )
         .bind(new.server_id)
@@ -88,6 +92,8 @@ impl Meetings {
         .bind(new.author_id)
         .bind(new.created_at.timestamp())
         .bind(UPCOMING_LIMIT)
+        .bind(LIMIT_WINDOW)
+        .bind(DAILY_LIMIT)
         .fetch_optional(&mut *transaction)
         .await?;
         let Some(id) = id else {

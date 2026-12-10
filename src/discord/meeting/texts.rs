@@ -1,7 +1,7 @@
 //! Respostas curtas, vistas só por quem agiu.
 
 use crate::discord::texts::INTERNAL_ERROR;
-use crate::meeting::domain::{Denied, UPCOMING_LIMIT};
+use crate::meeting::domain::{Denied, DAILY_LIMIT, UPCOMING_LIMIT};
 use crate::meeting::input::InputError;
 use crate::meeting::service::{ActionError, CreateError};
 
@@ -13,7 +13,10 @@ pub fn create_error_text(error: &CreateError) -> String {
         CreateError::NotInTeam => TEAM_ONLY_CREATE,
         CreateError::NoGuests => "Não há ninguém nas áreas escolhidas.",
         CreateError::Limit => {
-            return format!("Você já tem {UPCOMING_LIMIT} reuniões marcadas pela frente.")
+            return format!(
+                "Limite atingido: até {UPCOMING_LIMIT} reuniões marcadas pela frente e \
+                 {DAILY_LIMIT} criadas a cada 24 horas."
+            )
         }
         CreateError::Members => {
             "Não consegui ver quem está no servidor. Avise um administrador: o Server Members \
@@ -72,8 +75,9 @@ mod tests {
     }
 
     #[test]
-    fn limit_reply_says_10() {
-        assert!(create_error_text(&CreateError::Limit).contains("10"));
+    fn limit_reply_says_both_limits() {
+        let text = create_error_text(&CreateError::Limit);
+        assert!(text.contains("10") && text.contains("5 "), "{text}");
     }
 
     #[test]

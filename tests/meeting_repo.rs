@@ -77,28 +77,53 @@ async fn inserts_with_author_going() {
     assert_eq!(repo.cards(id).await.unwrap()[0].message_id, Some(7));
 }
 
+fn days(n: i64) -> DateTime<Utc> {
+    now() + TimeDelta::days(n)
+}
+
+/// Criada no dia `created`, começando no dia `starts`.
+async fn on_day(repo: &Meetings, created: i64, starts: i64) -> Option<i64> {
+    let new = NewMeeting {
+        created_at: days(created),
+        ..new_meeting(days(starts))
+    };
+    repo.insert(&new).await.unwrap().map(|meeting| meeting.id)
+}
+
 #[tokio::test]
 async fn eleventh_upcoming_is_refused_and_past_or_cancelled_free_a_slot() {
     let (_folder, repo) = database().await;
-    let first = insert(&repo, hours(1)).await;
-    for _ in 0..9 {
-        insert(&repo, hours(48)).await;
+    assert!(on_day(&repo, 0, 3).await.is_some());
+    // Cinco por dia, para o limite diário não entrar na conta.
+    for created in [0, 0, 0, 0, 1, 1, 1, 1, 1] {
+        assert!(on_day(&repo, created, 30).await.is_some());
     }
-    assert!(repo
-        .insert(&new_meeting(hours(48)))
-        .await
-        .unwrap()
-        .is_none());
-    // A primeira já começou.
-    let later = NewMeeting {
-        created_at: hours(2),
-        ..new_meeting(hours(48))
+    assert!(on_day(&repo, 2, 30).await.is_none());
+    // No dia 4 a primeira já começou.
+    let freed = on_day(&repo, 4, 30).await.unwrap();
+    assert!(on_day(&repo, 4, 30).await.is_none());
+    assert!(repo.cancel(freed, days(4)).await.unwrap());
+    assert!(on_day(&repo, 4, 30).await.is_some());
+}
+
+#[tokio::test]
+async fn sixth_in_24h_is_refused_even_with_cancelled() {
+    let (_folder, repo) = database().await;
+    for _ in 0..5 {
+        let id = insert(&repo, days(3)).await;
+        assert!(repo.cancel(id, now()).await.unwrap());
+    }
+    let almost = NewMeeting {
+        created_at: days(1) - TimeDelta::seconds(1),
+        ..new_meeting(days(3))
     };
-    let second = repo.insert(&later).await.unwrap().unwrap().id;
-    assert!(second > first);
-    assert!(repo.insert(&later).await.unwrap().is_none());
-    assert!(repo.cancel(second, hours(2)).await.unwrap());
-    assert!(repo.insert(&later).await.unwrap().is_some());
+    assert!(repo.insert(&almost).await.unwrap().is_none());
+    let other = NewMeeting {
+        author_id: BIA,
+        ..almost
+    };
+    assert!(repo.insert(&other).await.unwrap().is_some());
+    assert!(on_day(&repo, 1, 3).await.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -114,7 +139,7 @@ async fn parallel_inserts_respect_the_limit() {
     for task in tasks {
         created += usize::from(task.await.unwrap().is_some());
     }
-    assert_eq!(created, 10);
+    assert_eq!(created, 5, "limite diário");
 }
 
 #[tokio::test]
@@ -195,7 +220,12 @@ async fn lists_upcoming_i_am_invited_to_soonest_first_in_pages_of_5() {
     let (_folder, repo) = database().await;
     let mut ids = Vec::new();
     for hour in [9, 8, 7, 6, 5, 4, 3] {
-        ids.push(insert(&repo, hours(hour)).await);
+        // Cada uma de um autor, para não bater no limite diário.
+        let new = NewMeeting {
+            author_id: 100 + hour,
+            ..new_meeting(hours(hour))
+        };
+        ids.push(repo.insert(&new).await.unwrap().unwrap().id);
     }
     repo.cancel(ids[0], now()).await.unwrap();
     repo.save_card(ids[6], 100, 7).await.unwrap();

@@ -19,7 +19,7 @@ O pedido aparece no canal da área, com os botões **Peguei** e **Recusar**, dep
 
 O comunicado para todos sai no canal de avisos; para áreas, no canal de cada uma. Cada pessoa clica em **Li**, e o cartão mostra quantas leram. Em **Quem falta**, quem enviou (ou um administrador) vê os nomes, pode **Cobrar** por mensagem direta (uma vez a cada 24 horas) ou **Cancelar**. Cada pessoa envia até 5 comunicados a cada 24 horas.
 
-A reunião tem título, data, hora (de Brasília) e local opcional, e sai nos mesmos canais dos comunicados. Os convidados respondem **Vou** ou **Não vou** até o início, e o cartão mostra quem vai. Uma hora antes, quem confirmou ou não respondeu recebe um lembrete. Quem marcou (ou um administrador) pode **Cancelar**. Cada pessoa tem até 10 reuniões marcadas pela frente.
+A reunião tem título, data, hora (de Brasília) e local opcional, e sai nos mesmos canais dos comunicados. Os convidados respondem **Vou** ou **Não vou** até o início, e o cartão mostra quem vai. Uma hora antes, quem confirmou ou não respondeu recebe um lembrete. Quem marcou (ou um administrador) pode **Cancelar**. Cada pessoa tem até 10 reuniões marcadas pela frente e cria no máximo 5 a cada 24 horas, contando as canceladas.
 
 ## Como rodar
 
