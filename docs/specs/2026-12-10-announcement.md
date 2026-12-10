@@ -91,7 +91,7 @@ Dados guardados sobre pessoas: apenas ids do Discord.
 
 ## Discord requirements
 
-- **Server Members Intent** (privilegiada): precisa ser ligada no Developer Portal antes de subir esta versão, senão o bot não conecta.
+- **Server Members Intent** (privilegiada): precisa ser ligada no Developer Portal. Sem ela o bot conecta, mas não consegue enviar comunicados.
 - No canal de avisos e nos canais das áreas: ver canal, enviar mensagens, inserir links e ler histórico.
 - Os cargos das áreas precisam ser mencionáveis.
 - Toda a equipe precisa enxergar o canal de avisos.
@@ -111,3 +111,7 @@ O banco é a fonte da verdade. Mensagens saem depois do commit.
 ## Open questions
 
 Nenhuma.
+
+## Mudanças depois da aprovação
+
+- 2026-12-10, aprovado por Luis com o plano: sem o Server Members Intent o bot conecta, e só o envio de comunicados falha.
