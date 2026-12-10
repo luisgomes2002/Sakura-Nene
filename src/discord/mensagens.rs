@@ -2,7 +2,8 @@
 
 use poise::serenity_prelude::{
     ButtonStyle, CreateActionRow, CreateAllowedMentions, CreateButton, CreateEmbed,
-    CreateInputText, CreateMessage, CreateModal, EditMessage, InputTextStyle, RoleId, UserId,
+    CreateEmbedFooter, CreateInputText, CreateMessage, CreateModal, EditMessage, InputTextStyle,
+    RoleId, UserId,
 };
 use poise::CreateReply;
 
@@ -22,7 +23,7 @@ pub fn cartao(pedido: &Pedido, nome_area: &str, cargo_id: Option<i64>) -> Create
     let (mencao, permitidas) = mencionar_cargo(cargo_id);
     CreateMessage::new()
         .content(format!("{mencao}Pedido para {nome_area}"))
-        .embed(ficha(pedido))
+        .embed(ficha(pedido).footer(CreateEmbedFooter::new(nome_area)))
         .components(botoes_do_cartao(pedido))
         .allowed_mentions(permitidas)
 }
@@ -30,7 +31,7 @@ pub fn cartao(pedido: &Pedido, nome_area: &str, cargo_id: Option<i64>) -> Create
 /// Editar não muda o texto da menção nem notifica ninguém.
 pub fn edicao_do_cartao(pedido: &Pedido, nome_area: &str) -> EditMessage {
     EditMessage::new()
-        .embed(ficha(pedido).footer(poise::serenity_prelude::CreateEmbedFooter::new(nome_area)))
+        .embed(ficha(pedido).footer(CreateEmbedFooter::new(nome_area)))
         .components(botoes_do_cartao(pedido))
         .allowed_mentions(sem_mencoes())
 }
