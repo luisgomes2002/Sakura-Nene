@@ -4,9 +4,9 @@ use chrono::{DateTime, Utc};
 use poise::serenity_prelude as serenity;
 use sakura_nene::config::Config;
 use sakura_nene::discord::mensageiro::Discord;
-use sakura_nene::discord::{comandos, eventos, Dados, Erro};
+use sakura_nene::discord::{comandos, eventos, textos, Dados, Erro};
 use sakura_nene::pedido::repo::Repo;
-use sakura_nene::pedido::servico::{enviar_lembretes, republicar_pendentes};
+use sakura_nene::pedido::servico::{enviar_lembretes, republicar_pendentes, Memoria};
 
 #[tokio::main]
 async fn main() -> Result<(), Erro> {
@@ -58,12 +58,13 @@ async fn main() -> Result<(), Erro> {
 /// Ao iniciar e a cada minuto: cartões que faltaram e lembretes vencidos.
 async fn rotina(repo: Repo, discord: Discord, inicio: DateTime<Utc>) {
     let mut relogio = tokio::time::interval(Duration::from_secs(60));
+    let mut memoria = Memoria::default();
     loop {
         relogio.tick().await;
-        if let Err(erro) = republicar_pendentes(&repo, &discord, inicio).await {
+        if let Err(erro) = republicar_pendentes(&repo, &discord, inicio, &mut memoria).await {
             tracing::error!(%erro, "não li os pedidos sem cartão");
         }
-        if let Err(erro) = enviar_lembretes(&repo, &discord, Utc::now()).await {
+        if let Err(erro) = enviar_lembretes(&repo, &discord, Utc::now(), &mut memoria).await {
             tracing::error!(%erro, "não li os lembretes");
         }
     }
@@ -74,7 +75,7 @@ async fn registrar_erro(erro: poise::FrameworkError<'_, Dados, Erro>) {
     tracing::error!(%erro, "falha ao tratar uma interação");
     if let Some(ctx) = erro.ctx() {
         let resposta = poise::CreateReply::default()
-            .content("Algo deu errado do meu lado. Tente de novo.")
+            .content(textos::ERRO_INTERNO)
             .ephemeral(true);
         if let Err(falha) = ctx.send(resposta).await {
             tracing::warn!(erro = %falha, "não consegui avisar a pessoa");

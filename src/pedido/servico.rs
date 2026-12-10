@@ -1,5 +1,6 @@
 //! Casos de uso. O banco é a fonte da verdade; o Discord vem depois do que foi gravado.
 
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
@@ -198,16 +199,42 @@ pub async fn listar(
         .map_err(ErroListar::Banco)
 }
 
+/// O que já foi enviado mas o banco não conseguiu registrar. Sem isto, a rotina reenviaria a cada
+/// minuto enquanto a gravação falhasse.
+#[derive(Default)]
+pub struct Memoria {
+    /// Pedido → mensagem do cartão já publicado.
+    cartoes: HashMap<i64, i64>,
+    lembrados: HashSet<i64>,
+}
+
 /// Publica os cartões que uma queda deixou para trás. Nunca remove o pedido.
 pub async fn republicar_pendentes<M: Mensageiro>(
     repo: &Repo,
     mensageiro: &M,
     criados_antes: DateTime<Utc>,
+    memoria: &mut Memoria,
 ) -> sqlx::Result<()> {
     for pedido in repo.sem_cartao(criados_antes).await? {
-        match mensageiro.publicar(&pedido).await {
-            Ok(mensagem_id) => repo.gravar_cartao(pedido.id, mensagem_id).await?,
-            Err(Falha(erro)) => warn!(pedido = pedido.id, %erro, "não republiquei o cartão"),
+        let mensagem_id = match memoria.cartoes.get(&pedido.id) {
+            Some(&publicada) => publicada,
+            None => match mensageiro.publicar(&pedido).await {
+                Ok(publicada) => publicada,
+                Err(Falha(erro)) => {
+                    warn!(pedido = pedido.id, %erro, "não republiquei o cartão");
+                    continue;
+                }
+            },
+        };
+        // Uma falha aqui não pode parar os outros pedidos.
+        match repo.gravar_cartao(pedido.id, mensagem_id).await {
+            Ok(()) => {
+                memoria.cartoes.remove(&pedido.id);
+            }
+            Err(erro) => {
+                warn!(pedido = pedido.id, %erro, "não gravei o cartão");
+                memoria.cartoes.insert(pedido.id, mensagem_id);
+            }
         }
     }
     Ok(())
@@ -218,10 +245,21 @@ pub async fn enviar_lembretes<M: Mensageiro>(
     repo: &Repo,
     mensageiro: &M,
     agora: DateTime<Utc>,
+    memoria: &mut Memoria,
 ) -> sqlx::Result<()> {
     for pedido in repo.lembretes_vencidos(agora).await? {
-        if lembrar(mensageiro, &pedido).await {
-            repo.marcar_lembrado(pedido.id, agora).await?;
+        let ja_enviado = memoria.lembrados.contains(&pedido.id);
+        if !ja_enviado && !lembrar(mensageiro, &pedido).await {
+            continue;
+        }
+        match repo.marcar_lembrado(pedido.id, agora).await {
+            Ok(()) => {
+                memoria.lembrados.remove(&pedido.id);
+            }
+            Err(erro) => {
+                warn!(pedido = pedido.id, %erro, "não marquei o lembrete");
+                memoria.lembrados.insert(pedido.id);
+            }
         }
     }
     Ok(())

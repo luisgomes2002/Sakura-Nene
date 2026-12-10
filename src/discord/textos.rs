@@ -6,7 +6,7 @@ use crate::pedido::servico::{ErroAcao, ErroCriar};
 pub const SO_EQUIPE_ABRE: &str = "Só a equipe pode abrir pedidos.";
 pub const SO_EQUIPE_VE: &str = "Só a equipe pode ver os pedidos.";
 
-const ERRO_INTERNO: &str = "Algo deu errado do meu lado. Tente de novo.";
+pub const ERRO_INTERNO: &str = "Algo deu errado do meu lado. Tente de novo.";
 
 pub fn texto_do_erro_de_acao(erro: &ErroAcao, nome_area: &str) -> String {
     let negado = match erro {

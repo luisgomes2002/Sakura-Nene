@@ -401,7 +401,9 @@ fn na_hora() -> DateTime<Utc> {
 }
 
 async fn lembretes(repo: &Repo, falso: &Falso, quando: DateTime<Utc>) -> Vec<Envio> {
-    enviar_lembretes(repo, falso, quando).await.unwrap();
+    enviar_lembretes(repo, falso, quando, &mut Memoria::default())
+        .await
+        .unwrap();
     falso.envios()
 }
 
@@ -411,15 +413,25 @@ async fn republica_pedido_sem_cartao() {
     // Uma queda depois de gravar e antes de publicar.
     let pendente = repo.inserir(&novo()).await.unwrap().unwrap();
     let falso = Falso::default();
-    republicar_pendentes(&repo, &falso, agora() + Duration::seconds(1))
-        .await
-        .unwrap();
+    republicar_pendentes(
+        &repo,
+        &falso,
+        agora() + Duration::seconds(1),
+        &mut Memoria::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(falso.envios(), vec![Envio::Publicou(pendente.id)]);
     let gravado = repo.buscar(pendente.id).await.unwrap().unwrap();
     assert_eq!(gravado.mensagem_id, Some(500 + pendente.id));
-    republicar_pendentes(&repo, &falso, agora() + Duration::seconds(1))
-        .await
-        .unwrap();
+    republicar_pendentes(
+        &repo,
+        &falso,
+        agora() + Duration::seconds(1),
+        &mut Memoria::default(),
+    )
+    .await
+    .unwrap();
     assert!(falso.envios().is_empty());
 }
 
@@ -431,9 +443,14 @@ async fn falha_ao_republicar_mantem_o_pedido() {
         falha_publicar: true,
         ..Default::default()
     };
-    republicar_pendentes(&repo, &falso, agora() + Duration::seconds(1))
-        .await
-        .unwrap();
+    republicar_pendentes(
+        &repo,
+        &falso,
+        agora() + Duration::seconds(1),
+        &mut Memoria::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(estado(&repo, pendente.id).await, Estado::Aberto);
 }
 
@@ -523,4 +540,70 @@ async fn envia_atrasado_se_o_prazo_nao_passou() {
     criado_com_lembrete(&repo).await;
     let depois = "2026-12-21T12:00:00Z".parse().unwrap();
     assert!(lembretes(&repo, &falso, depois).await.is_empty());
+}
+
+/// Faz o SQLite recusar uma gravação, como com o disco cheio.
+async fn sabotar(pasta: &TempDir, comando: &'static str) {
+    let url = format!("sqlite://{}", pasta.path().join("teste.db").display());
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    sqlx::query(comando).execute(&pool).await.unwrap();
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn falha_ao_marcar_nao_repete_o_lembrete() {
+    let (pasta, repo) = banco().await;
+    criado_com_lembrete(&repo).await;
+    criado_com_lembrete(&repo).await;
+    sabotar(
+        &pasta,
+        "CREATE TRIGGER falha BEFORE UPDATE OF lembrete_enviado_em ON pedidos
+         BEGIN SELECT RAISE(ABORT, 'disco cheio'); END",
+    )
+    .await;
+    let falso = Falso::default();
+    let mut memoria = Memoria::default();
+    for _ in 0..3 {
+        enviar_lembretes(&repo, &falso, na_hora(), &mut memoria)
+            .await
+            .unwrap();
+    }
+    // Um por pedido: a falha do primeiro não bloqueia o segundo nem repete.
+    assert_eq!(falso.envios().len(), 2);
+
+    sabotar(&pasta, "DROP TRIGGER falha").await;
+    enviar_lembretes(&repo, &falso, na_hora(), &mut memoria)
+        .await
+        .unwrap();
+    assert!(falso.envios().is_empty());
+    assert!(repo.lembretes_vencidos(na_hora()).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn falha_ao_gravar_o_cartao_nao_republica() {
+    let (pasta, repo) = banco().await;
+    repo.inserir(&novo()).await.unwrap().unwrap();
+    repo.inserir(&novo()).await.unwrap().unwrap();
+    sabotar(
+        &pasta,
+        "CREATE TRIGGER falha BEFORE UPDATE OF mensagem_id ON pedidos
+         BEGIN SELECT RAISE(ABORT, 'disco cheio'); END",
+    )
+    .await;
+    let falso = Falso::default();
+    let mut memoria = Memoria::default();
+    let depois = agora() + Duration::seconds(1);
+    for _ in 0..3 {
+        republicar_pendentes(&repo, &falso, depois, &mut memoria)
+            .await
+            .unwrap();
+    }
+    assert_eq!(falso.envios().len(), 2);
+
+    sabotar(&pasta, "DROP TRIGGER falha").await;
+    republicar_pendentes(&repo, &falso, depois, &mut memoria)
+        .await
+        .unwrap();
+    assert!(falso.envios().is_empty());
+    assert!(repo.sem_cartao(depois).await.unwrap().is_empty());
 }

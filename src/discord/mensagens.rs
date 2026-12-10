@@ -164,12 +164,14 @@ pub fn formulario_recusar(id: i64) -> CreateModal {
 }
 
 /// Devolve o texto digitado junto do erro, para a pessoa não o perder.
-pub fn devolver_texto(motivo: &str, titulo: &str, descricao: &str) -> CreateReply {
+pub fn devolver_texto(motivo: &str, titulo: &str, descricao: &str, prazo: &str) -> CreateReply {
+    let mut texto = format!("**Título**\n{titulo}\n\n**Descrição**\n{descricao}");
+    if !prazo.trim().is_empty() {
+        texto = format!("{texto}\n\n**Prazo**\n{prazo}");
+    }
     let digitado = CreateEmbed::new()
         .title("O que você digitou")
-        .description(format!(
-            "**Título**\n{titulo}\n\n**Descrição**\n{descricao}"
-        ));
+        .description(texto);
     CreateReply::default()
         .content(motivo)
         .embed(digitado)
@@ -177,8 +179,13 @@ pub fn devolver_texto(motivo: &str, titulo: &str, descricao: &str) -> CreateRepl
         .allowed_mentions(sem_mencoes())
 }
 
-pub fn erro_de_entrada(erro: &ErroEntrada, titulo: &str, descricao: &str) -> CreateReply {
-    devolver_texto(&texto_do_erro_de_entrada(erro), titulo, descricao)
+pub fn erro_de_entrada(
+    erro: &ErroEntrada,
+    titulo: &str,
+    descricao: &str,
+    prazo: &str,
+) -> CreateReply {
+    devolver_texto(&texto_do_erro_de_entrada(erro), titulo, descricao, prazo)
 }
 
 pub fn texto_do_erro_de_entrada(erro: &ErroEntrada) -> String {

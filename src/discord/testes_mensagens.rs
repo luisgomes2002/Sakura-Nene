@@ -224,12 +224,17 @@ fn erro_de_entrada_devolve_o_texto_em_embed_sem_mencoes() {
         &ErroEntrada::PrazoInvalido,
         PERIGOSO,
         &descricao,
+        "31/02/2027",
     ));
     assert!(conteudo(&json).contains("DD/MM/AAAA"));
     assert!(conteudo(&json).chars().count() <= 2000);
     assert!(!conteudo(&json).contains("@everyone"));
     let digitado = json["embeds"][0]["description"].as_str().unwrap();
     assert!(digitado.contains(PERIGOSO) && digitado.contains(&descricao));
+    assert!(
+        digitado.contains("31/02/2027"),
+        "o prazo digitado também volta"
+    );
     assert_eq!(mencoes(&json), ninguem());
     assert_eq!(json["flags"], json!(64));
 }
