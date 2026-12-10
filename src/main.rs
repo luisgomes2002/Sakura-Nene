@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -8,7 +8,11 @@ use sakura_nene::announcement::repo::Announcements;
 use sakura_nene::announcement::service::republish_pending as republish_announcements;
 use sakura_nene::config::Config;
 use sakura_nene::discord::messenger::Discord;
-use sakura_nene::discord::{announcement, commands, events, texts, BotData, BotError};
+use sakura_nene::discord::{announcement, commands, events, meeting, texts, BotData, BotError};
+use sakura_nene::meeting::repo::Meetings;
+use sakura_nene::meeting::service::{
+    republish_pending as republish_meetings, send_reminders as send_meeting_reminders,
+};
 use sakura_nene::request::repo::Repo;
 use sakura_nene::request::service::{republish_pending, send_reminders, Memory};
 
@@ -27,6 +31,7 @@ async fn main() -> Result<(), BotError> {
             commands: vec![
                 commands::request_command(),
                 announcement::commands::announcement_command(),
+                meeting::commands::meeting_command(),
             ],
             event_handler: |framework, event| {
                 Box::pin(events::handle(
@@ -68,6 +73,9 @@ async fn routine(repo: Repo, discord: Discord, started_at: DateTime<Utc>) {
     let mut memory = Memory::default();
     let announcements = Announcements::new_item(&repo);
     let mut published_cards = HashMap::new();
+    let meetings = Meetings::new(&repo);
+    let mut published_meetings = HashMap::new();
+    let mut reminded_guests = HashSet::new();
     loop {
         clock.tick().await;
         if let Err(error) = republish_pending(&repo, &discord, started_at, &mut memory).await {
@@ -80,6 +88,21 @@ async fn routine(repo: Repo, discord: Discord, started_at: DateTime<Utc>) {
             republish_announcements(&announcements, &discord, started_at, &mut published_cards);
         if let Err(error) = republishing.await {
             tracing::error!(%error, "não li os comunicados sem cartão");
+        }
+        let reminding =
+            send_meeting_reminders(&meetings, &discord, Utc::now(), &mut reminded_guests);
+        if let Err(error) = reminding.await {
+            tracing::error!(%error, "não li os lembretes de reunião");
+        }
+        let republishing = republish_meetings(
+            &meetings,
+            &discord,
+            started_at,
+            Utc::now(),
+            &mut published_meetings,
+        );
+        if let Err(error) = republishing.await {
+            tracing::error!(%error, "não li as reuniões sem cartão");
         }
     }
 }

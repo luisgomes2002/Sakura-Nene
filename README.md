@@ -1,6 +1,6 @@
 # Sakura Nene
 
-Bot de Discord da equipe do Murasaki Languages, para pedidos entre áreas, comunicados e lembretes.
+Bot de Discord da equipe do Murasaki Languages, para pedidos entre áreas, comunicados, reuniões e lembretes.
 
 **Não coloque senhas, acessos ou dados pessoais no bot.** Isso é passado por outros meios.
 
@@ -12,10 +12,14 @@ Bot de Discord da equipe do Murasaki Languages, para pedidos entre áreas, comun
 | `/request list` | Mostra os pedidos em aberto que você abriu ou pegou |
 | `/announcement new` | Envia um comunicado para todos ou para algumas áreas |
 | `/announcement list` | Mostra os comunicados ativos que você enviou |
+| `/meeting new` | Marca uma reunião para todos ou para algumas áreas |
+| `/meeting list` | Mostra as próximas reuniões em que você é convidado |
 
 O pedido aparece no canal da área, com os botões **Peguei** e **Recusar**, depois **Feito** e **Soltar**. Quem pediu recebe as mudanças por mensagem direta e pode **Cancelar**. Com prazo, o bot lembra às 09:00 da véspera (horário de São Paulo).
 
 O comunicado para todos sai no canal de avisos; para áreas, no canal de cada uma. Cada pessoa clica em **Li**, e o cartão mostra quantas leram. Em **Quem falta**, quem enviou (ou um administrador) vê os nomes, pode **Cobrar** por mensagem direta (uma vez a cada 24 horas) ou **Cancelar**. Cada pessoa envia até 5 comunicados a cada 24 horas.
+
+A reunião tem título, data, hora (de Brasília) e local opcional, e sai nos mesmos canais dos comunicados. Os convidados respondem **Vou** ou **Não vou** até o início, e o cartão mostra quem vai. Uma hora antes, quem confirmou ou não respondeu recebe um lembrete. Quem marcou (ou um administrador) pode **Cancelar**. Cada pessoa tem até 10 reuniões marcadas pela frente e cria no máximo 5 a cada 24 horas, contando as canceladas.
 
 ## Como rodar
 
@@ -27,7 +31,7 @@ O bot roda em Docker. Precisa só do [Docker Desktop](https://www.docker.com/pro
 2. Em **Bot**, gere o token em **Reset Token**. Ele é uma senha: não envie a ninguém.
 3. Em **Installation** (ou **OAuth2 → URL Generator**), marque os escopos `bot` e `applications.commands` e use o link para convidar o bot ao servidor.
 
-Em **Bot → Privileged Gateway Intents**, ligue o **Server Members Intent**. É por ele que o bot sabe quem deve ler um comunicado. Sem ele o bot conecta, mas o envio de comunicados falha.
+Em **Bot → Privileged Gateway Intents**, ligue o **Server Members Intent**. É por ele que o bot sabe quem deve receber um comunicado ou uma reunião. Sem ele o bot conecta, mas o envio falha.
 
 ### 2. Preparar o servidor
 
@@ -39,7 +43,7 @@ Para cada área (Técnicos, RH, Financeiro, Marketing, Suporte, Conteúdo):
 
 No canal de avisos, que toda a equipe precisa enxergar, dê ao bot as mesmas quatro permissões.
 
-Quem não tiver o cargo de pelo menos uma área não consegue usar `/request` nem `/announcement`.
+Quem não tiver o cargo de pelo menos uma área não consegue usar `/request`, `/announcement` nem `/meeting`.
 
 ### 3. Configurar
 
@@ -93,4 +97,4 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Os testes não precisam de Discord nem de token. As regras do projeto estão no [AGENTS.md](AGENTS.md); as especificações do `/request` e do `/announcement`, em [docs/specs](docs/specs).
+Os testes não precisam de Discord nem de token. As regras do projeto estão no [AGENTS.md](AGENTS.md); as especificações do `/request`, do `/announcement` e do `/meeting`, em [docs/specs](docs/specs).

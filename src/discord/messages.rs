@@ -2,12 +2,13 @@
 
 use poise::serenity_prelude::{
     ButtonStyle, CreateActionRow, CreateAllowedMentions, CreateButton, CreateEmbed,
-    CreateEmbedFooter, CreateInputText, CreateMessage, CreateModal, EditMessage, InputTextStyle,
-    RoleId, UserId,
+    CreateEmbedFooter, CreateInputText, CreateMessage, CreateModal, CreateSelectMenu,
+    CreateSelectMenuKind, CreateSelectMenuOption, EditMessage, InputTextStyle, RoleId, UserId,
 };
 use poise::CreateReply;
 
 use super::ids::Id;
+use crate::audience::{Audience, EVERYONE};
 use crate::config::Area;
 use crate::request::domain::{Notice, Request, State};
 use crate::request::input::{InputError, MAX_DESCRIPTION, MAX_REASON, MAX_TITLE};
@@ -201,6 +202,42 @@ pub fn input_error_text(error: &InputError) -> String {
             "O prazo já passou. Use hoje ou uma data futura, em DD/MM/AAAA.".to_owned()
         }
     }
+}
+
+/// Menu de destino, com "Todos" e as áreas. Visível só para quem chamou.
+pub(super) fn audience_menu(custom_id: String, question: &str, areas: &[Area]) -> CreateReply {
+    let mut choices = vec![CreateSelectMenuOption::new("Todos", EVERYONE)];
+    choices.extend(
+        areas
+            .iter()
+            .map(|area| CreateSelectMenuOption::new(&area.name, &area.key)),
+    );
+    let maximum = choices.len() as u8;
+    let menu = CreateSelectMenu::new(custom_id, CreateSelectMenuKind::String { options: choices })
+        .placeholder("Escolha quem recebe")
+        .min_values(1)
+        .max_values(maximum);
+    CreateReply::default()
+        .content(question)
+        .components(vec![CreateActionRow::SelectMenu(menu)])
+        .ephemeral(true)
+}
+
+/// "Todos" ou os nomes das áreas. Área que saiu da configuração aparece pela chave.
+pub(super) fn audience_label(audience: &Audience, areas: &[Area]) -> String {
+    let Audience::Areas(keys) = audience else {
+        return "Todos".to_owned();
+    };
+    let names: Vec<&str> = keys
+        .iter()
+        .map(|key| {
+            areas
+                .iter()
+                .find(|area| &area.key == key)
+                .map_or(key.as_str(), |area| area.name.as_str())
+        })
+        .collect();
+    names.join(", ")
 }
 
 /// `parse` vazio: nada é notificado, a não ser o que for liberado depois.
