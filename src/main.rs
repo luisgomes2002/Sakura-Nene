@@ -4,52 +4,52 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use poise::serenity_prelude as serenity;
-use sakura_nene::comunicado::repo::Comunicados;
-use sakura_nene::comunicado::servico::republicar_pendentes as republicar_comunicados;
+use sakura_nene::announcement::repo::Announcements;
+use sakura_nene::announcement::service::republish_pending as republish_announcements;
 use sakura_nene::config::Config;
-use sakura_nene::discord::mensageiro::Discord;
-use sakura_nene::discord::{comandos, comunicado, eventos, textos, Dados, Erro};
-use sakura_nene::pedido::repo::Repo;
-use sakura_nene::pedido::servico::{enviar_lembretes, republicar_pendentes, Memoria};
+use sakura_nene::discord::messenger::Discord;
+use sakura_nene::discord::{announcement, commands, events, texts, BotData, BotError};
+use sakura_nene::request::repo::Repo;
+use sakura_nene::request::service::{republish_pending, send_reminders, Memory};
 
 #[tokio::main]
-async fn main() -> Result<(), Erro> {
+async fn main() -> Result<(), BotError> {
     tracing_subscriber::fmt::init();
     dotenvy::dotenv().ok();
-    let config = Config::do_arquivo(Path::new("config/config.toml"))?;
+    let config = Config::from_file(Path::new("config/config.toml"))?;
     let token = std::env::var("BOT_TOKEN").map_err(|_| "defina BOT_TOKEN no .env")?;
-    let repo = Repo::abrir(&config.banco).await?;
-    let dados = Dados { config, repo };
-    let inicio = Utc::now();
+    let repo = Repo::open(&config.database).await?;
+    let data = BotData { config, repo };
+    let started_at = Utc::now();
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
             commands: vec![
-                comandos::comando_pedido(),
-                comunicado::comandos::comando_comunicado(),
+                commands::request_command(),
+                announcement::commands::announcement_command(),
             ],
-            event_handler: |framework, evento| {
-                Box::pin(eventos::tratar(
+            event_handler: |framework, event| {
+                Box::pin(events::handle(
                     framework.serenity_context,
-                    evento,
+                    event,
                     framework.user_data,
                 ))
             },
-            on_error: |erro| Box::pin(registrar_erro(erro)),
+            on_error: |error| Box::pin(log_error(error)),
             ..Default::default()
         })
         .setup(move |ctx, ready, framework| {
             Box::pin(async move {
-                let servidor = serenity::GuildId::new(dados.config.servidor_id as u64);
-                poise::builtins::register_in_guild(ctx, &framework.options().commands, servidor)
+                let server = serenity::GuildId::new(data.config.server_id as u64);
+                poise::builtins::register_in_guild(ctx, &framework.options().commands, server)
                     .await?;
                 let discord = Discord {
                     http: ctx.http.clone(),
-                    config: dados.config.clone(),
+                    config: data.config.clone(),
                 };
-                tokio::spawn(rotina(dados.repo.clone(), discord, inicio));
+                tokio::spawn(routine(data.repo.clone(), discord, started_at));
                 tracing::info!(bot = %ready.user.name, "no ar");
-                Ok(dados)
+                Ok(data)
             })
         })
         .build();
@@ -63,36 +63,36 @@ async fn main() -> Result<(), Erro> {
 }
 
 /// Ao iniciar e a cada minuto: cartões que faltaram e lembretes vencidos.
-async fn rotina(repo: Repo, discord: Discord, inicio: DateTime<Utc>) {
-    let mut relogio = tokio::time::interval(Duration::from_secs(60));
-    let mut memoria = Memoria::default();
-    let comunicados = Comunicados::novo(&repo);
-    let mut cartoes_publicados = HashMap::new();
+async fn routine(repo: Repo, discord: Discord, started_at: DateTime<Utc>) {
+    let mut clock = tokio::time::interval(Duration::from_secs(60));
+    let mut memory = Memory::default();
+    let announcements = Announcements::new_item(&repo);
+    let mut published_cards = HashMap::new();
     loop {
-        relogio.tick().await;
-        if let Err(erro) = republicar_pendentes(&repo, &discord, inicio, &mut memoria).await {
-            tracing::error!(%erro, "não li os pedidos sem cartão");
+        clock.tick().await;
+        if let Err(error) = republish_pending(&repo, &discord, started_at, &mut memory).await {
+            tracing::error!(%error, "não li os pedidos sem cartão");
         }
-        if let Err(erro) = enviar_lembretes(&repo, &discord, Utc::now(), &mut memoria).await {
-            tracing::error!(%erro, "não li os lembretes");
+        if let Err(error) = send_reminders(&repo, &discord, Utc::now(), &mut memory).await {
+            tracing::error!(%error, "não li os lembretes");
         }
-        let republicacao =
-            republicar_comunicados(&comunicados, &discord, inicio, &mut cartoes_publicados);
-        if let Err(erro) = republicacao.await {
-            tracing::error!(%erro, "não li os comunicados sem cartão");
+        let republishing =
+            republish_announcements(&announcements, &discord, started_at, &mut published_cards);
+        if let Err(error) = republishing.await {
+            tracing::error!(%error, "não li os comunicados sem cartão");
         }
     }
 }
 
 /// O padrão do poise mostra o erro à pessoa, o que pode expor detalhes internos.
-async fn registrar_erro(erro: poise::FrameworkError<'_, Dados, Erro>) {
-    tracing::error!(%erro, "falha ao tratar uma interação");
-    if let Some(ctx) = erro.ctx() {
-        let resposta = poise::CreateReply::default()
-            .content(textos::ERRO_INTERNO)
+async fn log_error(error: poise::FrameworkError<'_, BotData, BotError>) {
+    tracing::error!(%error, "falha ao tratar uma interação");
+    if let Some(ctx) = error.ctx() {
+        let reply = poise::CreateReply::default()
+            .content(texts::INTERNAL_ERROR)
             .ephemeral(true);
-        if let Err(falha) = ctx.send(resposta).await {
-            tracing::warn!(erro = %falha, "não consegui avisar a pessoa");
+        if let Err(failure) = ctx.send(reply).await {
+            tracing::warn!(error = %failure, "não consegui avisar a pessoa");
         }
     }
 }

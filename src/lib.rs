@@ -1,4 +1,4 @@
-pub mod comunicado;
+pub mod announcement;
 pub mod config;
 pub mod discord;
-pub mod pedido;
+pub mod request;

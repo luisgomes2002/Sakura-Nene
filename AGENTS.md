@@ -31,7 +31,7 @@ Dados pessoais, senhas e acessos são passados por outros meios. O bot serve par
 - **Regra de negócio separada do Discord.** Estados de um pedido, quem pode fazer o quê e quando lembrar são funções e tipos testáveis sem token nem rede.
 - Os comandos e botões só leem a interação, chamam a regra e respondem.
 - O acesso ao banco fica atrás de um módulo próprio.
-- `src/pedido/` e `src/comunicado/` (regras, banco e casos de uso) não conhecem o Discord e falam com ele pelas traits `Mensageiro` e `MensageiroDeComunicado`; `src/discord/` traduz interações e monta mensagens.
+- `src/request/` e `src/announcement/` (regras, banco e casos de uso) não conhecem o Discord e falam com ele pelas traits `Messenger` e `AnnouncementMessenger`; `src/discord/` traduz interações e monta mensagens.
 
 ## Checks (todos rodam no PC)
 
