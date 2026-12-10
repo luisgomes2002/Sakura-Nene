@@ -14,6 +14,10 @@ O repositório ainda tem o bot antigo em TypeScript (`SakuraNene/`, de 2024). El
 
 Fora do escopo por enquanto: GitHub, daily, ausências, onboarding e feedback anônimo.
 
+## O que não passa pelo bot
+
+Dados pessoais, senhas e acessos são passados por outros meios. O bot serve para pedidos, avisos, conversas e lembretes, para reduzir o uso de WhatsApp e e-mail.
+
 ## Stack
 
 - Rust, `poise` (sobre `serenity`) e `tokio`.
