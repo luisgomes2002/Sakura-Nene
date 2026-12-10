@@ -240,5 +240,8 @@ async fn migration_creates_meeting_tables() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(tables, ["reuniao_cartoes", "reuniao_convidados", "reunioes"]);
+    assert_eq!(
+        tables,
+        ["reuniao_cartoes", "reuniao_convidados", "reunioes"]
+    );
 }
