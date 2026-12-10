@@ -208,3 +208,26 @@ async fn lembretes_ignoram_encerrado_enviado_e_prazo_passado() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn migracao_cria_as_tabelas_de_comunicado() {
+    let (pasta, _repo) = banco().await;
+    let caminho = pasta.path().join("teste.db");
+    let url = format!("sqlite://{}", caminho.display());
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    let tabelas: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'comunicado%'
+         ORDER BY name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        tabelas,
+        [
+            "comunicado_cartoes",
+            "comunicado_destinatarios",
+            "comunicados"
+        ]
+    );
+}
