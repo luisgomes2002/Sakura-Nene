@@ -96,10 +96,11 @@ impl Meeting {
     }
 
     pub fn can_cancel(&self, actor: &Actor, now: DateTime<Utc>) -> Result<(), Denied> {
-        if !actor.admin && actor.id != self.author_id {
-            return Err(Denied::AuthorOrAdminOnly);
+        self.is_open(now)?;
+        if actor.admin || actor.id == self.author_id {
+            return Ok(());
         }
-        self.is_open(now)
+        Err(Denied::AuthorOrAdminOnly)
     }
 }
 
@@ -248,6 +249,9 @@ mod tests {
         };
         assert_eq!(cancelled.can_answer(true, now()), Err(Denied::Cancelled));
         assert_eq!(cancelled.can_cancel(&AUTHOR, start), Err(Denied::Cancelled));
+        // Encerrada, qualquer clique diz isso, para o cartão ser atualizado.
+        assert_eq!(cancelled.can_cancel(&OTHER, now()), Err(Denied::Cancelled));
+        assert_eq!(meeting().can_cancel(&OTHER, start), Err(Denied::Started));
     }
 
     #[test]

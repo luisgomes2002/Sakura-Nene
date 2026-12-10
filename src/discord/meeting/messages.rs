@@ -98,7 +98,7 @@ pub fn reminder(meeting: &Meeting, link: Option<&str>) -> CreateMessage {
     }
     let mut embed = CreateEmbed::new().title(card_title(meeting));
     if let Some(location) = &meeting.location {
-        embed = embed.field("Local", location, false);
+        embed = embed.field("Local", plain_links(location), false);
     }
     CreateMessage::new()
         .content(content)
@@ -148,6 +148,11 @@ fn card_title(meeting: &Meeting) -> String {
     format!("#{} · {}", meeting.id, meeting.title)
 }
 
+/// Sem `[texto](endereço)`: o link mostrado é sempre o que abre.
+fn plain_links(text: &str) -> String {
+    text.replace('[', "\\[").replace(']', "\\]")
+}
+
 /// Horário do Discord: cada pessoa vê no próprio fuso.
 fn when(meeting: &Meeting, style: char) -> String {
     format!("<t:{}:{style}>", meeting.starts_at.timestamp())
@@ -175,7 +180,7 @@ fn card_embed(meeting: &Meeting, areas: &[Area]) -> CreateEmbed {
             .title(card_title(meeting))
             .field("Quando", when(meeting, 'F'), false);
     if let Some(location) = &meeting.location {
-        embed = embed.field("Local", location, false);
+        embed = embed.field("Local", plain_links(location), false);
     }
     let answers = format!(
         "{} vão · {} não vão · {} sem resposta",
@@ -368,6 +373,25 @@ mod tests {
         let returned = reply(return_text("Erro.", DANGEROUS, "d", "h", DANGEROUS));
         assert_eq!(mentions(&returned), nothing);
         assert_eq!(returned["content"], "Erro.");
+    }
+
+    #[test]
+    fn location_cannot_disguise_a_link() {
+        let disguised = Meeting {
+            location: Some("[https://meet.exemplo](https://outro.exemplo)".into()),
+            ..meeting()
+        };
+        let escaped = "\\[https://meet.exemplo\\](https://outro.exemplo)";
+        let json = json_of(card(&disguised, &areas()));
+        assert_eq!(field(&json, "Local"), escaped);
+        let json = json_of(reminder(&disguised, None));
+        assert_eq!(field(&json, "Local"), escaped);
+        let plain = Meeting {
+            location: Some("https://meet.exemplo/a_b".into()),
+            ..meeting()
+        };
+        let json = json_of(card(&plain, &areas()));
+        assert_eq!(field(&json, "Local"), "https://meet.exemplo/a_b");
     }
 
     #[test]

@@ -164,6 +164,8 @@ async fn reminders_only_in_the_last_hour_before_start() {
     repo.save_card(id, 100, 7).await.unwrap();
     assert!(due(&repo, hours(2) - minutes(1)).await.is_empty());
     assert_eq!(due(&repo, hours(2)).await, [AUTHOR, BIA, CAIO]);
+    // Bot desligado na hora: ao voltar no meio da janela, ainda envia.
+    assert_eq!(due(&repo, hours(2) + minutes(30)).await.len(), 3);
     assert!(due(&repo, hours(3)).await.is_empty());
     let reminder = repo.due_reminders(hours(2)).await.unwrap().remove(0);
     assert_eq!((reminder.channel_id, reminder.message_id), (100, Some(7)));

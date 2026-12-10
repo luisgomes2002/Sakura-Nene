@@ -204,7 +204,6 @@ pub fn input_error_text(error: &InputError) -> String {
     }
 }
 
-/// `parse` vazio: nada é notificado, a não ser o que for liberado depois.
 /// Menu de destino, com "Todos" e as áreas. Visível só para quem chamou.
 pub(super) fn audience_menu(custom_id: String, question: &str, areas: &[Area]) -> CreateReply {
     let mut choices = vec![CreateSelectMenuOption::new("Todos", EVERYONE)];
@@ -241,6 +240,7 @@ pub(super) fn audience_label(audience: &Audience, areas: &[Area]) -> String {
     names.join(", ")
 }
 
+/// `parse` vazio: nada é notificado, a não ser o que for liberado depois.
 pub(super) fn no_mentions() -> CreateAllowedMentions {
     CreateAllowedMentions::new()
 }

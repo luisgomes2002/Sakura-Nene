@@ -450,3 +450,14 @@ async fn other_server_is_missing() {
     assert!(matches!(error, Err(ActionError::Missing)));
     assert_eq!(find(&repo, id).await.state, State::Scheduled);
 }
+
+#[tokio::test]
+async fn answer_on_a_cancelled_meeting_closes_the_cards() {
+    let (_folder, repo) = database().await;
+    let fake = Fake::team();
+    let id = scheduled(&repo, &fake).await;
+    repo.cancel(id, now()).await.unwrap();
+    let error = answer(&repo, &fake, 1, id, BIA, Answer::Yes, now()).await;
+    assert!(matches!(error, Err(ActionError::Denied(Denied::Cancelled))));
+    assert_eq!(fake.take_actions(), CLOSED_CARDS);
+}
