@@ -4,12 +4,12 @@ Bot de Discord em Rust para a comunicação da equipe do Murasaki Languages, ent
 
 ## Estado atual
 
-`/pedido` está implementado (spec e plano em `docs/`). `/aviso` e reuniões ainda não começaram.
+`/request` (antes `/pedido`) e `/announcement` (antes `/aviso`) estão implementados (specs e planos em `docs/`). Reuniões ainda não começaram.
 
 ## Escopo da primeira versão
 
-- `/pedido`: uma área pede algo a outra, com responsável e botões "peguei" e "feito".
-- `/aviso`: comunicado com botão "li", para saber quem ainda não viu.
+- `/request`: uma área pede algo a outra, com responsável e botões "peguei" e "feito".
+- `/announcement`: comunicado com botão "li", para saber quem ainda não viu.
 - Reuniões: confirmação de presença e lembrete.
 
 Fora do escopo por enquanto: GitHub, daily, ausências, onboarding e feedback anônimo.
@@ -27,10 +27,11 @@ Dados pessoais, senhas e acessos são passados por outros meios. O bot serve par
 
 ## Arquitetura
 
+- **Nomes no código sempre em inglês:** variáveis, funções, tipos, módulos e testes. Mensagens e botões que a pessoa vê continuam em português.
 - **Regra de negócio separada do Discord.** Estados de um pedido, quem pode fazer o quê e quando lembrar são funções e tipos testáveis sem token nem rede.
 - Os comandos e botões só leem a interação, chamam a regra e respondem.
 - O acesso ao banco fica atrás de um módulo próprio.
-- `src/pedido/` (regras, banco e casos de uso) não conhece o Discord e fala com ele pela trait `Mensageiro`; `src/discord/` traduz interações e monta mensagens.
+- `src/request/` e `src/announcement/` (regras, banco e casos de uso) não conhecem o Discord e falam com ele pelas traits `Messenger` e `AnnouncementMessenger`; `src/discord/` traduz interações e monta mensagens.
 
 ## Checks (todos rodam no PC)
 
@@ -46,6 +47,14 @@ cargo test
 - Mudou o `Dockerfile` ou apareceu alerta de vulnerabilidade: `docker scout quickview` na imagem. A imagem final não deve ter nenhuma crítica nem alta.
 - **Todo problema achado vira uma barreira.** Bug, achado de review ou teste instável: deixe um teste ou checagem que o pegaria de novo, ou diga por que não dá. Teste que falha e passa sozinho não se resolve rodando de novo: ache a causa.
 - Todo arquivo de texto é UTF-8 sem BOM.
+
+## Versão (SemVer)
+
+A versão `MAJOR.MINOR.PATCH` fica no `Cargo.toml` (e no `Cargo.lock`). O PR que muda o que chega a quem usa o bot sobe a versão; documentação, CI e testes não sobem nada.
+
+- **PATCH** para correção; **MINOR** para feature ou mudança visível compatível; **MAJOR** para quebra (dados sem migração).
+- Antes da 1.0.0, quebra também sobe só o MINOR. Se a atualização exigir ação de quem roda o bot (configuração ou intent novos), o PR diz qual.
+- O PR diz de qual versão para qual subiu e por quê. A tag `vX.Y.Z` é criada por um humano, depois do merge.
 
 ## Git
 

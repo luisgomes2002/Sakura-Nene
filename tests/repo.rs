@@ -1,210 +1,229 @@
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use sakura_nene::pedido::dominio::{decidir, Acao, Ator, Estado, Pedido};
-use sakura_nene::pedido::entrada::Entrada;
-use sakura_nene::pedido::repo::{NovoPedido, Repo};
+use sakura_nene::request::domain::{decide, Action, Actor, Request, State};
+use sakura_nene::request::input::Input;
+use sakura_nene::request::repo::{NewRequest, Repo};
 use tempfile::TempDir;
 
-const SERVIDOR: i64 = 100;
+const SERVER: i64 = 100;
 const ANA: i64 = 1;
 const BIA: i64 = 2;
 
-async fn banco() -> (TempDir, Repo) {
-    let pasta = tempfile::tempdir().unwrap();
-    let caminho = pasta.path().join("teste.db");
-    let repo = Repo::abrir(caminho.to_str().unwrap()).await.unwrap();
-    (pasta, repo)
+async fn database() -> (TempDir, Repo) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("teste.db");
+    let repo = Repo::open(path.to_str().unwrap()).await.unwrap();
+    (folder, repo)
 }
 
-fn agora() -> DateTime<Utc> {
+fn now() -> DateTime<Utc> {
     "2026-12-09T15:00:00Z".parse().unwrap()
 }
 
-fn novo(solicitante_id: i64) -> NovoPedido {
-    NovoPedido {
-        servidor_id: SERVIDOR,
+fn new_item(requester_id: i64) -> NewRequest {
+    NewRequest {
+        server_id: SERVER,
         area: "rh".into(),
-        canal_id: 200,
-        solicitante_id,
-        entrada: Entrada {
-            titulo: "Título".into(),
-            descricao: "Descrição".into(),
-            prazo: NaiveDate::from_ymd_opt(2026, 12, 20),
+        channel_id: 200,
+        requester_id,
+        input: Input {
+            title: "Título".into(),
+            description: "Descrição".into(),
+            deadline: NaiveDate::from_ymd_opt(2026, 12, 20),
         },
-        lembrar_em: Some(agora() + Duration::hours(1)),
-        criado_em: agora(),
+        remind_at: Some(now() + Duration::hours(1)),
+        created_at: now(),
     }
 }
 
-async fn inserir(repo: &Repo, solicitante: i64) -> Pedido {
-    repo.inserir(&novo(solicitante)).await.unwrap().unwrap()
+async fn insert(repo: &Repo, requester: i64) -> Request {
+    repo.insert(&new_item(requester)).await.unwrap().unwrap()
 }
 
-async fn agir(repo: &Repo, pedido: &Pedido, acao: Acao, quem: i64) -> Option<Pedido> {
-    let ator = Ator {
-        id: quem,
-        na_area: true,
+async fn act(repo: &Repo, request: &Request, action: Action, who: i64) -> Option<Request> {
+    let actor = Actor {
+        id: who,
+        in_area: true,
         admin: false,
     };
-    let mudanca = decidir(pedido, &acao, &ator).unwrap();
-    repo.aplicar(pedido.id, &mudanca, agora()).await.unwrap()
+    let change = decide(request, &action, &actor).unwrap();
+    repo.apply(request.id, &change, now()).await.unwrap()
 }
 
 #[tokio::test]
-async fn insere_e_busca() {
-    let (_pasta, repo) = banco().await;
-    let criado = inserir(&repo, ANA).await;
-    assert_eq!(criado.estado, Estado::Aberto);
-    assert_eq!(criado.prazo, NaiveDate::from_ymd_opt(2026, 12, 20));
-    assert_eq!(criado.mensagem_id, None);
-    assert_eq!(repo.buscar(criado.id).await.unwrap(), Some(criado.clone()));
-    assert_eq!(repo.buscar(999).await.unwrap(), None);
+async fn inserts_and_finds() {
+    let (_folder, repo) = database().await;
+    let created = insert(&repo, ANA).await;
+    assert_eq!(created.state, State::Open);
+    assert_eq!(created.deadline, NaiveDate::from_ymd_opt(2026, 12, 20));
+    assert_eq!(created.message_id, None);
+    assert_eq!(repo.find(created.id).await.unwrap(), Some(created.clone()));
+    assert_eq!(repo.find(999).await.unwrap(), None);
 
-    repo.gravar_cartao(criado.id, 555).await.unwrap();
-    let com_cartao = repo.buscar(criado.id).await.unwrap().unwrap();
-    assert_eq!(com_cartao.mensagem_id, Some(555));
-    repo.remover_sem_cartao(criado.id).await.unwrap();
-    assert!(repo.buscar(criado.id).await.unwrap().is_some());
+    repo.save_card(created.id, 555).await.unwrap();
+    let with_card = repo.find(created.id).await.unwrap().unwrap();
+    assert_eq!(with_card.message_id, Some(555));
+    repo.remove_without_card(created.id).await.unwrap();
+    assert!(repo.find(created.id).await.unwrap().is_some());
 }
 
 #[tokio::test]
-async fn decimo_primeiro_e_recusado_e_encerrado_libera_vaga() {
-    let (_pasta, repo) = banco().await;
-    let primeiro = inserir(&repo, ANA).await;
+async fn eleventh_is_refused_and_closing_frees_a_slot() {
+    let (_folder, repo) = database().await;
+    let first_id = insert(&repo, ANA).await;
     for _ in 1..10 {
-        inserir(&repo, ANA).await;
+        insert(&repo, ANA).await;
     }
-    assert!(repo.inserir(&novo(ANA)).await.unwrap().is_none());
-    assert!(repo.inserir(&novo(BIA)).await.unwrap().is_some());
+    assert!(repo.insert(&new_item(ANA)).await.unwrap().is_none());
+    assert!(repo.insert(&new_item(BIA)).await.unwrap().is_some());
 
-    agir(&repo, &primeiro, Acao::Cancelar, ANA).await.unwrap();
-    assert!(repo.inserir(&novo(ANA)).await.unwrap().is_some());
+    act(&repo, &first_id, Action::Cancel, ANA).await.unwrap();
+    assert!(repo.insert(&new_item(ANA)).await.unwrap().is_some());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn inserir_em_paralelo_nao_passa_do_limite() {
-    let (_pasta, repo) = banco().await;
-    let tarefas: Vec<_> = (0..30)
+async fn parallel_inserts_respect_the_limit() {
+    let (_folder, repo) = database().await;
+    let tasks: Vec<_> = (0..30)
         .map(|_| {
             let repo = repo.clone();
-            tokio::spawn(async move { repo.inserir(&novo(ANA)).await.unwrap() })
+            tokio::spawn(async move { repo.insert(&new_item(ANA)).await.unwrap() })
         })
         .collect();
-    let mut criados = 0;
-    for tarefa in tarefas {
-        criados += usize::from(tarefa.await.unwrap().is_some());
+    let mut created_count = 0;
+    for task in tasks {
+        created_count += usize::from(task.await.unwrap().is_some());
     }
-    assert_eq!(criados, 10);
+    assert_eq!(created_count, 10);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn dois_peguei_em_paralelo_um_vence() {
-    let (_pasta, repo) = banco().await;
-    let pedido = inserir(&repo, ANA).await;
-    let tarefas: Vec<_> = (10..30)
-        .map(|quem| {
-            let (repo, pedido) = (repo.clone(), pedido.clone());
-            tokio::spawn(async move { agir(&repo, &pedido, Acao::Peguei, quem).await })
+async fn two_claims_in_parallel_one_wins() {
+    let (_folder, repo) = database().await;
+    let request = insert(&repo, ANA).await;
+    let tasks: Vec<_> = (10..30)
+        .map(|who| {
+            let (repo, request) = (repo.clone(), request.clone());
+            tokio::spawn(async move { act(&repo, &request, Action::Claim, who).await })
         })
         .collect();
-    let mut vencedores = Vec::new();
-    for tarefa in tarefas {
-        vencedores.extend(tarefa.await.unwrap());
+    let mut winner_count = Vec::new();
+    for task in tasks {
+        winner_count.extend(task.await.unwrap());
     }
-    assert_eq!(vencedores.len(), 1);
-    let gravado = repo.buscar(pedido.id).await.unwrap().unwrap();
-    assert_eq!(gravado.responsavel_id, vencedores[0].responsavel_id);
+    assert_eq!(winner_count.len(), 1);
+    let saved = repo.find(request.id).await.unwrap().unwrap();
+    assert_eq!(saved.assignee_id, winner_count[0].assignee_id);
 }
 
 #[tokio::test]
-async fn aplicar_com_estado_velho_nao_muda() {
-    let (_pasta, repo) = banco().await;
-    let aberto = inserir(&repo, ANA).await;
-    agir(&repo, &aberto, Acao::Peguei, BIA).await.unwrap();
-    let recusar = Acao::Recusar {
-        motivo: "não".into(),
+async fn apply_with_stale_state_changes_nothing() {
+    let (_folder, repo) = database().await;
+    let open_request = insert(&repo, ANA).await;
+    act(&repo, &open_request, Action::Claim, BIA).await.unwrap();
+    let decline = Action::Decline {
+        reason: "não".into(),
     };
-    assert!(agir(&repo, &aberto, recusar, BIA).await.is_none());
-    let gravado = repo.buscar(aberto.id).await.unwrap().unwrap();
-    assert_eq!(gravado.estado, Estado::EmAndamento);
-    assert_eq!(gravado.motivo_recusa, None);
+    assert!(act(&repo, &open_request, decline, BIA).await.is_none());
+    let saved = repo.find(open_request.id).await.unwrap().unwrap();
+    assert_eq!(saved.state, State::InProgress);
+    assert_eq!(saved.decline_reason, None);
 }
 
 #[tokio::test]
-async fn numero_removido_nao_e_reusado() {
-    let (_pasta, repo) = banco().await;
-    let removido = inserir(&repo, ANA).await;
-    repo.remover_sem_cartao(removido.id).await.unwrap();
-    assert_eq!(repo.buscar(removido.id).await.unwrap(), None);
-    assert!(inserir(&repo, ANA).await.id > removido.id);
+async fn removed_number_is_not_reused() {
+    let (_folder, repo) = database().await;
+    let removed_id = insert(&repo, ANA).await;
+    repo.remove_without_card(removed_id.id).await.unwrap();
+    assert_eq!(repo.find(removed_id.id).await.unwrap(), None);
+    assert!(insert(&repo, ANA).await.id > removed_id.id);
 }
 
 #[tokio::test]
-async fn lista_abertos_que_pedi_e_que_peguei_com_paginas_de_5() {
-    let (_pasta, repo) = banco().await;
-    let de_bia = inserir(&repo, BIA).await;
-    agir(&repo, &de_bia, Acao::Peguei, ANA).await.unwrap();
-    let cancelado = inserir(&repo, ANA).await;
-    agir(&repo, &cancelado, Acao::Cancelar, ANA).await.unwrap();
+async fn lists_open_ones_i_asked_or_claimed_in_pages_of_5() {
+    let (_folder, repo) = database().await;
+    let from_bia = insert(&repo, BIA).await;
+    act(&repo, &from_bia, Action::Claim, ANA).await.unwrap();
+    let cancelled = insert(&repo, ANA).await;
+    act(&repo, &cancelled, Action::Cancel, ANA).await.unwrap();
     for _ in 0..5 {
-        inserir(&repo, ANA).await;
+        insert(&repo, ANA).await;
     }
-    inserir(&repo, BIA).await;
+    insert(&repo, BIA).await;
 
-    let (primeira, tem_proxima) = repo.listar(SERVIDOR, ANA, 0).await.unwrap();
-    assert_eq!(primeira.len(), 5);
-    assert!(tem_proxima);
-    assert!(primeira[0].id > primeira[4].id);
-    let (segunda, tem_proxima) = repo.listar(SERVIDOR, ANA, 1).await.unwrap();
-    assert_eq!(segunda.len(), 1);
-    assert_eq!(segunda[0].id, de_bia.id);
-    assert!(!tem_proxima);
-    assert!(repo.listar(999, ANA, 0).await.unwrap().0.is_empty());
+    let (first, has_next) = repo.list(SERVER, ANA, 0).await.unwrap();
+    assert_eq!(first.len(), 5);
+    assert!(has_next);
+    assert!(first[0].id > first[4].id);
+    let (second, has_next) = repo.list(SERVER, ANA, 1).await.unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].id, from_bia.id);
+    assert!(!has_next);
+    assert!(repo.list(999, ANA, 0).await.unwrap().0.is_empty());
 }
 
 #[tokio::test]
-async fn sem_cartao_so_traz_nao_encerrados_antigos() {
-    let (_pasta, repo) = banco().await;
-    let pendente = inserir(&repo, ANA).await;
-    let publicado = inserir(&repo, ANA).await;
-    repo.gravar_cartao(publicado.id, 1).await.unwrap();
-    let cancelado = inserir(&repo, ANA).await;
-    agir(&repo, &cancelado, Acao::Cancelar, ANA).await.unwrap();
+async fn without_card_returns_only_old_open() {
+    let (_folder, repo) = database().await;
+    let unpublished = insert(&repo, ANA).await;
+    let published = insert(&repo, ANA).await;
+    repo.save_card(published.id, 1).await.unwrap();
+    let cancelled = insert(&repo, ANA).await;
+    act(&repo, &cancelled, Action::Cancel, ANA).await.unwrap();
 
-    let depois = agora() + Duration::seconds(1);
+    let after = now() + Duration::seconds(1);
     let ids: Vec<i64> = repo
-        .sem_cartao(depois)
+        .without_card(after)
         .await
         .unwrap()
         .iter()
         .map(|p| p.id)
         .collect();
-    assert_eq!(ids, vec![pendente.id]);
-    assert!(repo.sem_cartao(agora()).await.unwrap().is_empty());
+    assert_eq!(ids, vec![unpublished.id]);
+    assert!(repo.without_card(now()).await.unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn lembretes_ignoram_encerrado_enviado_e_prazo_passado() {
-    let (_pasta, repo) = banco().await;
-    let pendente = inserir(&repo, ANA).await;
-    let enviado = inserir(&repo, ANA).await;
-    repo.marcar_lembrado(enviado.id, agora()).await.unwrap();
-    let cancelado = inserir(&repo, ANA).await;
-    agir(&repo, &cancelado, Acao::Cancelar, ANA).await.unwrap();
+async fn reminders_skip_closed_sent_and_past_deadline() {
+    let (_folder, repo) = database().await;
+    let unpublished = insert(&repo, ANA).await;
+    let sent_id = insert(&repo, ANA).await;
+    repo.mark_reminded(sent_id.id, now()).await.unwrap();
+    let cancelled = insert(&repo, ANA).await;
+    act(&repo, &cancelled, Action::Cancel, ANA).await.unwrap();
 
-    let na_hora = agora() + Duration::hours(2);
+    let on_time = now() + Duration::hours(2);
     let ids: Vec<i64> = repo
-        .lembretes_vencidos(na_hora)
+        .due_reminders(on_time)
         .await
         .unwrap()
         .iter()
         .map(|p| p.id)
         .collect();
-    assert_eq!(ids, vec![pendente.id]);
-    assert!(repo.lembretes_vencidos(agora()).await.unwrap().is_empty());
-    let depois_do_prazo = agora() + Duration::days(30);
-    assert!(repo
-        .lembretes_vencidos(depois_do_prazo)
-        .await
-        .unwrap()
-        .is_empty());
+    assert_eq!(ids, vec![unpublished.id]);
+    assert!(repo.due_reminders(now()).await.unwrap().is_empty());
+    let after_deadline = now() + Duration::days(30);
+    assert!(repo.due_reminders(after_deadline).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn migration_creates_announcement_tables() {
+    let (folder, _repo) = database().await;
+    let path = folder.path().join("teste.db");
+    let url = format!("sqlite://{}", path.display());
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'comunicado%'
+         ORDER BY name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        tables,
+        [
+            "comunicado_cartoes",
+            "comunicado_destinatarios",
+            "comunicados"
+        ]
+    );
 }

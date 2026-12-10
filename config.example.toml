@@ -3,6 +3,8 @@
 
 servidor_id = 100000000000000000
 banco = "sakura.db"
+# Canal onde saem os comunicados para todos.
+canal_avisos_id = 400000000000000001
 
 [[areas]]
 chave = "tecnicos"
