@@ -4,12 +4,12 @@ Bot de Discord em Rust para a comunicação da equipe do Murasaki Languages, ent
 
 ## Estado atual
 
-`/pedido` está implementado (spec e plano em `docs/`). `/aviso` e reuniões ainda não começaram.
+`/request` (antes `/pedido`) e `/announcement` (antes `/aviso`) estão implementados (specs e planos em `docs/`). Reuniões ainda não começaram.
 
 ## Escopo da primeira versão
 
 - `/pedido`: uma área pede algo a outra, com responsável e botões "peguei" e "feito".
-- `/aviso`: comunicado com botão "li", para saber quem ainda não viu.
+- `/announcement`: comunicado com botão "li", para saber quem ainda não viu.
 - Reuniões: confirmação de presença e lembrete.
 
 Fora do escopo por enquanto: GitHub, daily, ausências, onboarding e feedback anônimo.
@@ -30,7 +30,7 @@ Dados pessoais, senhas e acessos são passados por outros meios. O bot serve par
 - **Regra de negócio separada do Discord.** Estados de um pedido, quem pode fazer o quê e quando lembrar são funções e tipos testáveis sem token nem rede.
 - Os comandos e botões só leem a interação, chamam a regra e respondem.
 - O acesso ao banco fica atrás de um módulo próprio.
-- `src/pedido/` (regras, banco e casos de uso) não conhece o Discord e fala com ele pela trait `Mensageiro`; `src/discord/` traduz interações e monta mensagens.
+- `src/pedido/` e `src/comunicado/` (regras, banco e casos de uso) não conhecem o Discord e falam com ele pelas traits `Mensageiro` e `MensageiroDeComunicado`; `src/discord/` traduz interações e monta mensagens.
 
 ## Checks (todos rodam no PC)
 
